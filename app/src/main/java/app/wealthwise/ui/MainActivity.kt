@@ -1,0 +1,102 @@
+package app.wealthwise.ui
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.wealthwise.WealthWiseApp
+import app.wealthwise.ui.screens.BudgetsScreen
+import app.wealthwise.ui.screens.HomeScreen
+import app.wealthwise.ui.screens.SettingsScreen
+import app.wealthwise.ui.screens.SummaryScreen
+import app.wealthwise.ui.screens.TransactionsScreen
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val container = (application as WealthWiseApp).container
+        setContent {
+            WealthWiseTheme {
+                val vm: AppViewModel = viewModel(factory = viewModelFactory { initializer { AppViewModel(container) } })
+                WealthWiseRoot(vm)
+            }
+        }
+    }
+}
+
+private enum class Tab(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Filled.Home),
+    Transactions("Spending", Icons.Filled.ReceiptLong),
+    Budgets("Budgets", Icons.Filled.Savings),
+    Summary("Summary", Icons.Filled.BarChart),
+    Settings("Settings", Icons.Filled.Settings),
+}
+
+@Composable
+private fun WealthWiseRoot(vm: AppViewModel) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val snackbar = remember { SnackbarHostState() }
+    val status by vm.status.collectAsStateWithLifecycle()
+    val syncing by vm.syncing.collectAsStateWithLifecycle()
+
+    LaunchedEffect(status, syncing) {
+        val msg = status
+        if (msg != null && !syncing) {
+            snackbar.showSnackbar(msg)
+            vm.clearStatus()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEachIndexed { i, t ->
+                    NavigationBarItem(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        icon = { Icon(t.icon, contentDescription = null) },
+                        label = { Text(t.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        val m = Modifier.padding(padding)
+        when (Tab.entries[tab]) {
+            Tab.Home -> HomeScreen(vm, m, onSeeAll = { tab = Tab.Transactions.ordinal }, onOpenSettings = { tab = Tab.Settings.ordinal })
+            Tab.Transactions -> TransactionsScreen(vm, m)
+            Tab.Budgets -> BudgetsScreen(vm, m)
+            Tab.Summary -> SummaryScreen(vm, m)
+            Tab.Settings -> SettingsScreen(vm, m)
+        }
+    }
+}
