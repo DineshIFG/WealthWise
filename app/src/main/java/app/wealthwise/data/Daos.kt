@@ -14,6 +14,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY epochDay DESC, id DESC")
     fun all(): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions ORDER BY epochDay ASC, id ASC")
+    suspend fun allOldestFirst(): List<TransactionEntity>
+
     /** Returns -1 when a transaction with the same externalId already exists. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(t: TransactionEntity): Long

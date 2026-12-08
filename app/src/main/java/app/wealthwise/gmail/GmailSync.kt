@@ -1,9 +1,12 @@
 package app.wealthwise.gmail
 
+import android.content.Context
 import app.wealthwise.core.EmailParsers
 import app.wealthwise.core.ParsedTransaction
 import app.wealthwise.data.Repository
 import app.wealthwise.data.Settings
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -13,7 +16,40 @@ class GmailSync(private val repo: Repository, private val settings: Settings) {
 
     data class Result(val scanned: Int, val added: Int, val skipped: Int)
 
-    suspend fun run(accessToken: String, onProgress: (String) -> Unit = {}): Result {
+    sealed interface SilentOutcome {
+        data class Synced(val result: Result) : SilentOutcome
+        /** Gmail was never connected, or the last sync is recent enough. */
+        data object Skipped : SilentOutcome
+        /** Google needs the user to sign in again; tap Connect Gmail. */
+        data object NeedsSignIn : SilentOutcome
+    }
+
+    /** Only one sync at a time (button, app-open and background sync can overlap). */
+    private val lock = Mutex()
+
+    /**
+     * Sync without any UI, for app-open and background sync.
+     * Runs only if Gmail is connected and the last sync is older than [minAgeMillis].
+     */
+    suspend fun runSilently(context: Context, minAgeMillis: Long): SilentOutcome {
+        if (!settings.gmailConnected) return SilentOutcome.Skipped
+        if (System.currentTimeMillis() - settings.lastGmailSync.value < minAgeMillis) return SilentOutcome.Skipped
+        if (lock.isLocked) return SilentOutcome.Skipped
+        return when (val auth = GmailAuth.authorizeSilently(context)) {
+            is GmailAuth.Outcome.NeedsConsent -> {
+                settings.setGmailNeedsSignIn(true)
+                SilentOutcome.NeedsSignIn
+            }
+            is GmailAuth.Outcome.Token -> try {
+                SilentOutcome.Synced(run(auth.accessToken))
+            } catch (e: GmailClient.AuthExpired) {
+                settings.setGmailNeedsSignIn(true)
+                SilentOutcome.NeedsSignIn
+            }
+        }
+    }
+
+    suspend fun run(accessToken: String, onProgress: (String) -> Unit = {}): Result = lock.withLock {
         val client = GmailClient(accessToken)
         val last = settings.lastGmailSync.value
         // First sync looks back 6 months; later syncs overlap by 2 days to catch late emails.
@@ -33,6 +69,7 @@ class GmailSync(private val repo: Repository, private val settings: Settings) {
         }
         val r = repo.importParsed(parsed)
         settings.setLastGmailSync(System.currentTimeMillis())
-        return Result(scanned = ids.size, added = r.added, skipped = skipped + r.duplicates)
+        settings.setGmailNeedsSignIn(false)
+        Result(scanned = ids.size, added = r.added, skipped = skipped + r.duplicates)
     }
 }

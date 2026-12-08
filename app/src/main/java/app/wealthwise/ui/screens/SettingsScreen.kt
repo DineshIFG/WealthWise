@@ -45,6 +45,7 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
     val lastSync by vm.lastGmailSync.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
+    val needsSignIn by vm.gmailNeedsSignIn.collectAsStateWithLifecycle()
     var currencyText by remember(cur) { mutableStateOf(cur) }
     var newCategory by remember { mutableStateOf("") }
 
@@ -63,6 +64,10 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
         } else {
             vm.status.value = "Gmail access was not granted"
         }
+    }
+
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) vm.exportCsv(context, uri)
     }
 
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -87,6 +92,19 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
                     "WealthWise reads your bank alerts and receipts with read-only access. Emails never leave your phone.",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                if (lastSync != 0L) {
+                    Text(
+                        "New emails sync automatically when you open the app and about every 6 hours in the background.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (needsSignIn) {
+                    Text(
+                        "Google needs you to sign in again. Tap Connect Gmail.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 Text(
                     if (lastSync == 0L) "Not synced yet"
                     else "Last sync: ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(lastSync))}",
@@ -100,7 +118,7 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
                                 .onSuccess { handle(it) { req -> consentLauncher.launch(req) } }
                                 .onFailure { vm.status.value = "Google sign-in failed: ${it.message}" }
                         }
-                    }) { Text(if (lastSync == 0L) "Connect Gmail" else "Sync now") }
+                    }) { Text(if (lastSync == 0L || needsSignIn) "Connect Gmail" else "Sync now") }
                     if (syncing) {
                         CircularProgressIndicator(Modifier.padding(start = 12.dp).size(20.dp), strokeWidth = 2.dp)
                     }
@@ -118,6 +136,19 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
                 )
                 OutlinedButton(onClick = { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel")) }) {
                     Text("Choose CSV file")
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Backup", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Save all your transactions as a CSV file (for example to Google Drive). Import it again on any phone, Android or iPhone, to restore them.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(onClick = { exportPicker.launch("wealthwise-backup-${java.time.LocalDate.now()}.csv") }) {
+                    Text("Export all transactions (CSV)")
                 }
             }
         }

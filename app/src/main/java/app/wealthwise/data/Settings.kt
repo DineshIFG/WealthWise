@@ -15,6 +15,17 @@ class Settings(context: Context) {
     /** Epoch millis of the last successful Gmail sync, 0 if never. */
     val lastGmailSync: StateFlow<Long> = _lastGmailSync
 
+    private val _gmailNeedsSignIn = MutableStateFlow(prefs.getBoolean(KEY_NEEDS_SIGN_IN, false))
+    /** True when auto/background sync found that Google needs the user to sign in again. */
+    val gmailNeedsSignIn: StateFlow<Boolean> = _gmailNeedsSignIn
+
+    val gmailConnected: Boolean get() = _lastGmailSync.value > 0L
+
+    fun setGmailNeedsSignIn(value: Boolean) {
+        prefs.edit().putBoolean(KEY_NEEDS_SIGN_IN, value).apply()
+        _gmailNeedsSignIn.value = value
+    }
+
     fun setCurrency(code: String) {
         val c = code.trim().uppercase().take(3)
         prefs.edit().putString(KEY_CURRENCY, c).apply()
@@ -29,5 +40,6 @@ class Settings(context: Context) {
     private companion object {
         const val KEY_CURRENCY = "currency"
         const val KEY_LAST_SYNC = "last_gmail_sync"
+        const val KEY_NEEDS_SIGN_IN = "gmail_needs_sign_in"
     }
 }

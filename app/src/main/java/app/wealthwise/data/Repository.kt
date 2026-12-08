@@ -31,6 +31,24 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
         return r.copy(errors = parsed.errors)
     }
 
+    /** All transactions in the shared import/export CSV format, oldest first. */
+    suspend fun exportCsv(): Pair<String, Int> {
+        val rows = db.transactions().allOldestFirst()
+        val parsed = rows.map {
+            ParsedTransaction(
+                date = it.date,
+                amount = app.wealthwise.core.Money(it.amountMinor, it.currency),
+                merchant = it.merchant,
+                category = it.category,
+                source = Source.valueOf(it.source),
+                sourceName = it.sourceName,
+                externalId = it.externalId,
+                description = it.description,
+            )
+        }
+        return app.wealthwise.core.CsvExporter.write(parsed) to rows.size
+    }
+
     suspend fun isKnownExternal(id: String) = db.transactions().existsExternal(id)
 
     suspend fun importParsed(list: List<ParsedTransaction>): ImportResult {
