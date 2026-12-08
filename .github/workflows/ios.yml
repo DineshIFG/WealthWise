@@ -1,0 +1,37 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Core tests
+        working-directory: ios/WealthWiseCore
+        run: swift test
+      - name: Build app (unsigned, for iPhone)
+        working-directory: ios
+        run: |
+          xcodebuild -project WealthWise.xcodeproj -scheme WealthWise -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/WealthWise.app Payload/
+          zip -qry WealthWise-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wealthwise-ios-unsigned-ipa
+          path: ios/WealthWise-unsigned.ipa
