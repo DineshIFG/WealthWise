@@ -1,0 +1,20 @@
+date,amount,currency,merchant,category,source,message_id,description
+2026-09-26,-300.00,AED,Instant transfer in,Income,Emirates NBD alert,1a0dc5929a9c2664,Instant transfer credited to current account XXXX
+2026-09-26,50.00,AED,Dream Dubai,Raffles & draws,Dream Dubai receipt,1a0dd167b1d0db41,Draw entries / Modesh credit (credit card)
+2026-09-28,25.00,AED,Dream Dubai,Raffles & draws,Dream Dubai receipt,1a0e7acd4408b1c4,Draw entries / Modesh credit (credit card)
+2026-10-03,-3500.00,AED,Salary,Income,Emirates NBD alert,1a10110764a1ab01,Salary credited to current account XXXX
+2026-10-03,1336.80,AED,DirectRemit to Sri Lanka,Remittance to Sri Lanka,Emirates NBD alert,1a1012e74198e350,DirectRemit ref D56B332410E0
+2026-10-03,400.00,AED,Local bank transfer,Transfers,Emirates NBD alert,1a10145eda140af5,Telegraphic/local bank transfer from current account
+2026-10-03,1136.28,AED,DirectRemit to Sri Lanka,Remittance to Sri Lanka,Emirates NBD alert,1a101530f6344e3a,DirectRemit ref ACF350D1DC0E
+2026-10-06,152.00,AED,Dream Dubai,Raffles & draws,Dream Dubai receipt,1a110e936ac85f1c,Order 25488426 - 20 draw entries (credit card)
+2026-10-12,92.00,AED,Dream Dubai,Raffles & draws,Dream Dubai receipt,1a12f2e83cc5d53f,Draw entries / Modesh credit (credit card)
+2026-10-19,52.00,AED,Dream Dubai,Raffles & draws,Dream Dubai receipt,1a1536e8fcc172d5,Draw entries / Modesh credit (credit card)
+2026-11-02,33.50,AED,Dream Dubai,Raffles & draws,Dream Dubai receipt,1a19a2588c3c5ad3,Order 26079264 - draw entries (credit card)
+2026-11-02,-3650.00,AED,Salary,Income,Emirates NBD alert,1a19bc8ce397997a,Salary credited to current account XXXX
+2026-11-02,1717.40,AED,DirectRemit to Sri Lanka,Remittance to Sri Lanka,Emirates NBD alert,1a19bd7951dc0a63,DirectRemit ref E6F57F9238D8
+2026-11-02,400.00,AED,Local bank transfer,Transfers,Emirates NBD alert,1a19bd854462d427,Telegraphic/local bank transfer from current account
+2026-11-09,40.00,AED,Local bank transfer,Transfers,Emirates NBD alert,1a1bf038149ff3c0,Telegraphic/local bank transfer from current account
+2026-11-13,100.00,AED,ATM - Nassem Al Madina Supermarket,Cash withdrawal,Emirates NBD ATM,1a1d5916eac0b1ab,ATM withdrawal debit card XXXX
+2026-11-16,77.00,AED,Dream Dubai,Raffles & draws,Dream Dubai receipt,1a1e428c3a033227,Draw entries / Modesh credit (credit card)
+2026-11-23,20.00,AED,du,Mobile & internet,Emirates NBD online banking,1a206cbe9fbf06c1,du prepaid payment for 05XXXXXXXX (credit card XXXX)
+2026-11-30,92.00,AED,Dream Dubai,Raffles & draws,Dream Dubai receipt,1a22be69f68e7e97,Order 26990765 - draw entries (credit card)

@@ -1,0 +1,7 @@
+build/
+Payload/
+*.ipa
+xcuserdata/
+.build/
+.swiftpm/
+DerivedData/
