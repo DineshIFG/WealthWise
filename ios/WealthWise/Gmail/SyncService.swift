@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import SwiftData
 import SwiftUI
