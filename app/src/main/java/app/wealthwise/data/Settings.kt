@@ -32,6 +32,11 @@ class Settings(context: Context) {
         _currency.value = c
     }
 
+    /** Parser version used by the last Gmail sync; see EmailParsers.PARSER_VERSION. */
+    var parserVersion: Int
+        get() = prefs.getInt(KEY_PARSER_VERSION, 1)
+        set(value) { prefs.edit().putInt(KEY_PARSER_VERSION, value).apply() }
+
     fun setLastGmailSync(millis: Long) {
         prefs.edit().putLong(KEY_LAST_SYNC, millis).apply()
         _lastGmailSync.value = millis
@@ -41,5 +46,6 @@ class Settings(context: Context) {
         const val KEY_CURRENCY = "currency"
         const val KEY_LAST_SYNC = "last_gmail_sync"
         const val KEY_NEEDS_SIGN_IN = "gmail_needs_sign_in"
+        const val KEY_PARSER_VERSION = "parser_version"
     }
 }

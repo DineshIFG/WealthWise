@@ -20,10 +20,21 @@ class Categorizer(private val userRules: Map<String, String> = emptyMap()) {
         const val INCOME = "Income"
         const val REMITTANCE = "Remittance to Sri Lanka"
 
+        /**
+         * Paying off the credit card bill. Shown in the list, but never counted as spending,
+         * because the card purchases it pays for are already counted.
+         */
+        const val CARD_PAYMENT = "Credit card payment"
+
+        /** Categories that move money between your own accounts and are left out of spending totals. */
+        val NON_SPENDING: Set<String> = setOf(CARD_PAYMENT)
+
+        fun countsAsSpending(category: String): Boolean = category !in NON_SPENDING
+
         val DEFAULT_CATEGORIES = listOf(
             REMITTANCE, "Transfers", "Raffles & draws", "Cash withdrawal", "Mobile & internet",
             "Groceries", "Dining", "Transport", "Fuel", "Shopping", "Bills & Utilities",
-            "Health", "Entertainment", "Subscriptions", "Travel", "Education", INCOME, OTHER,
+            "Health", "Entertainment", "Subscriptions", "Travel", "Education", CARD_PAYMENT, INCOME, OTHER,
         )
 
         val DEFAULT_KEYWORDS: List<Pair<String, List<String>>> = listOf(

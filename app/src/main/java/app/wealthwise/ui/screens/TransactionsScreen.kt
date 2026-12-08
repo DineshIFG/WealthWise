@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.wealthwise.core.AmountParser
+import app.wealthwise.core.Categorizer
 import app.wealthwise.data.CategoryEntity
 import app.wealthwise.data.TransactionEntity
 import app.wealthwise.data.key
@@ -77,7 +78,7 @@ fun TransactionsScreen(vm: AppViewModel, modifier: Modifier) {
                 }
             }
             Text(
-                "${shown.size} transactions · ${money(shown.filter { it.amountMinor > 0 }.sumOf { it.amountMinor }, cur)} spent",
+                "${shown.size} transactions · ${money(shown.filter { it.amountMinor > 0 && Categorizer.countsAsSpending(it.category) }.sumOf { it.amountMinor }, cur)} spent",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )

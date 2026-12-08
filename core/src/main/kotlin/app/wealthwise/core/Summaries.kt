@@ -16,8 +16,9 @@ data class MonthSummary(
 )
 
 object Summaries {
+    /** Spending totals leave out [Categorizer.NON_SPENDING] items such as credit card bill payments. */
     fun month(items: List<SpendItem>, month: YearMonth, topN: Int = 5): MonthSummary {
-        val inMonth = items.filter { it.month == month }
+        val inMonth = items.filter { it.month == month && Categorizer.countsAsSpending(it.category) }
         return MonthSummary(
             month = month,
             totalMinor = inMonth.filter { it.amountMinor > 0 }.sumOf { it.amountMinor },

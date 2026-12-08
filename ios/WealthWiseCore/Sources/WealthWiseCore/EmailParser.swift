@@ -85,6 +85,10 @@ public enum EmailParsers {
         all.first(where: { $0.matches(email) })?.parse(email)
     }
 
+    /// Bump when parsers learn to read emails they used to skip. The app then looks back 6 months
+    /// again on the next sync, so older emails are read with the new rules (duplicates are ignored).
+    public static let parserVersion = 2
+
     /// Gmail search query for likely transaction emails (same as the Android app).
     public static let gmailQuery =
         "(from:emiratesnbd.com OR from:dreamdubai.com OR debited OR \"transaction alert\" OR receipt OR \"order confirmation\") -from:statement@emiratesnbd.com -otp -category:promotions"

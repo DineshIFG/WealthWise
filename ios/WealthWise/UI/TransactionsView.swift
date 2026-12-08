@@ -20,7 +20,7 @@ struct TransactionsView: View {
                 (query.isEmpty || t.merchant.localizedCaseInsensitiveContains(query) || (t.details ?? "").localizedCaseInsensitiveContains(query))
         }
         let usedCats = Array(Set(inMonth.map(\.category))).sorted()
-        let spent = shown.filter { $0.amountMinor > 0 }.reduce(Int64(0)) { $0 + $1.amountMinor }
+        let spent = shown.filter { $0.amountMinor > 0 && Categorizer.countsAsSpending($0.category) }.reduce(Int64(0)) { $0 + $1.amountMinor }
 
         NavigationStack {
             List {

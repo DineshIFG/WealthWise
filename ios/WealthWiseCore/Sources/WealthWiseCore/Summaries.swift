@@ -31,8 +31,9 @@ public struct MonthSummary: Hashable, Sendable {
 }
 
 public enum Summaries {
+    /// Spending totals leave out `Categorizer.nonSpending` items such as credit card bill payments.
     public static func month(_ items: [SpendItem], _ month: YearMonth, topN: Int = 5) -> MonthSummary {
-        let inMonth = items.filter { $0.month == month }
+        let inMonth = items.filter { $0.month == month && Categorizer.countsAsSpending($0.category) }
         let byCategory = sumBy(inMonth) { $0.category }.filter { $0.minor > 0 }
         let topMerchants = sumBy(inMonth.filter { $0.amountMinor > 0 }) { $0.merchant }
         return MonthSummary(

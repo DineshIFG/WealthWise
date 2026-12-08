@@ -5,9 +5,16 @@ public struct Categorizer: Sendable {
     public static let other = "Other"
     public static let income = "Income"
     public static let remittance = "Remittance to Sri Lanka"
+    /// Paying off the credit card bill. Shown in the list, but never counted as spending,
+    /// because the card purchases it pays for are already counted.
+    public static let cardPayment = "Credit card payment"
+    /// Categories that move money between your own accounts and are left out of spending totals.
+    public static let nonSpending: Set<String> = [cardPayment]
+
+    public static func countsAsSpending(_ category: String) -> Bool { !nonSpending.contains(category) }
 
     public static let defaultCategories: [String] = [
-        Categorizer.remittance, "Transfers", "Raffles & draws", "Cash withdrawal", "Mobile & internet", "Groceries", "Dining", "Transport", "Fuel", "Shopping", "Bills & Utilities", "Health", "Entertainment", "Subscriptions", "Travel", "Education", Categorizer.income, Categorizer.other,
+        Categorizer.remittance, "Transfers", "Raffles & draws", "Cash withdrawal", "Mobile & internet", "Groceries", "Dining", "Transport", "Fuel", "Shopping", "Bills & Utilities", "Health", "Entertainment", "Subscriptions", "Travel", "Education", Categorizer.cardPayment, Categorizer.income, Categorizer.other,
     ]
 
     public static let defaultKeywords: [(String, [String])] = [

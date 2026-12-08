@@ -52,8 +52,10 @@ class GmailSync(private val repo: Repository, private val settings: Settings) {
     suspend fun run(accessToken: String, onProgress: (String) -> Unit = {}): Result = lock.withLock {
         val client = GmailClient(accessToken)
         val last = settings.lastGmailSync.value
-        // First sync looks back 6 months; later syncs overlap by 2 days to catch late emails.
-        val since = if (last == 0L) LocalDate.now().minusMonths(6)
+        // First sync (or the first after the parsers learned new emails) looks back 6 months;
+        // later syncs overlap by 2 days to catch late emails.
+        val rescan = settings.parserVersion < EmailParsers.PARSER_VERSION
+        val since = if (last == 0L || rescan) LocalDate.now().minusMonths(6)
         else java.time.Instant.ofEpochMilli(last).atZone(ZoneId.systemDefault()).toLocalDate().minusDays(2)
         val query = "${EmailParsers.GMAIL_QUERY} after:${since.format(DateTimeFormatter.ofPattern("yyyy/MM/dd"))}"
 
@@ -69,6 +71,7 @@ class GmailSync(private val repo: Repository, private val settings: Settings) {
         }
         val r = repo.importParsed(parsed)
         settings.setLastGmailSync(System.currentTimeMillis())
+        settings.parserVersion = EmailParsers.PARSER_VERSION
         settings.setGmailNeedsSignIn(false)
         Result(scanned = ids.size, added = r.added, skipped = skipped + r.duplicates)
     }
