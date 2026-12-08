@@ -126,3 +126,27 @@ final class SummariesTests: XCTestCase {
         XCTAssertEqual(b.first?.category, "Dining")
     }
 }
+
+final class CsvExporterTests: XCTestCase {
+    func testRoundTripsThroughImporter() throws {
+        let rows = [
+            CsvExporter.Row(date: LocalDate(2026, 11, 2), amountMinor: 171_740, currency: "AED", merchant: "DirectRemit to Sri Lanka",
+                            category: "Remittance to Sri Lanka", source: "Emirates NBD alert", messageId: "abc",
+                            description: "Ref \"E6F\", 2801\nsecond line"),
+            CsvExporter.Row(date: LocalDate(2026, 10, 3), amountMinor: -5, currency: "AED", merchant: "Salary",
+                            category: "Income", source: nil, messageId: nil, description: nil),
+        ]
+        let r = CsvImporter.parse(CsvExporter.csv(rows))
+        XCTAssertEqual(r.errors, [])
+        XCTAssertEqual(r.transactions.count, 2)
+        // Sorted oldest first.
+        XCTAssertEqual(r.transactions[0].amount.minor, -5)
+        XCTAssertNil(r.transactions[0].externalId)
+        let t = r.transactions[1]
+        XCTAssertEqual(t.date, LocalDate(2026, 11, 2))
+        XCTAssertEqual(t.amount.minor, 171_740)
+        XCTAssertEqual(t.category, "Remittance to Sri Lanka")
+        XCTAssertEqual(t.externalId, "abc")
+        XCTAssertEqual(t.description, "Ref \"E6F\", 2801\nsecond line")
+    }
+}

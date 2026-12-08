@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var newCategory = ""
     @State private var clientIdText = ""
     @State private var importing = false
+    @State private var exporting = false
+    @State private var backup = CsvDocument(text: "")
     @State private var connected = GmailAuth.isConnected
 
     var body: some View {
@@ -58,6 +60,22 @@ struct SettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Choose CSV file") { importing = true }
                 } header: { Text("Import CSV") }
+
+                Section {
+                    Button("Export all transactions (CSV)") { makeBackup() }
+                        // Kept on the button: two file sheets on the same view clash in SwiftUI.
+                        .fileExporter(isPresented: $exporting, document: backup, contentType: .commaSeparatedText,
+                                      defaultFilename: "wealthwise-backup-\(LocalDate.today().description)") { result in
+                            switch result {
+                            case .success: state.status = "Backup saved"
+                            case .failure(let e): state.status = "Backup failed: \(e.localizedDescription)"
+                            }
+                        }
+                } header: {
+                    Text("Backup")
+                } footer: {
+                    Text("Save the file in Files or iCloud Drive. Import it again with Choose CSV file if you ever reinstall the app.")
+                }
 
                 Section {
                     HStack {
@@ -116,25 +134,48 @@ struct SettingsView: View {
         let clientId = clientIdText.trimmingCharacters(in: .whitespacesAndNewlines)
         if clientId != settings.googleClientId { settings.googleClientId = clientId }
         state.syncing = true
-        defer { state.syncing = false }
-        do {
-            var token = try await GmailAuth.accessTokenFromRefresh(clientId: clientId)
-            if token == nil {
-                state.status = "Opening Google sign-in…"
-                token = try await GmailAuth.signIn(clientId: clientId, session: webAuth)
-            }
+        defer {
+            state.syncing = false
             connected = GmailAuth.isConnected
-            let sync = GmailSync(store: Store(context: context), settings: settings)
-            let r = try await sync.run(accessToken: token!) { state.status = $0 }
-            state.status = "Gmail sync done: \(r.added) new transactions from \(r.scanned) emails"
-        } catch is GmailClient.AuthExpired {
-            GmailAuth.disconnect()
-            connected = false
-            state.status = "Gmail sign-in expired. Tap Connect Gmail again."
+        }
+        do {
+            switch try await SyncService.run(context: context, settings: settings, webAuth: webAuth, onProgress: { state.status = $0 }) {
+            case .done(let r):
+                state.status = "Gmail sync done: \(r.added) new transactions from \(r.scanned) emails"
+            case .needsSignIn:
+                state.status = "Gmail sign-in expired. Tap Connect Gmail again."
+            }
         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
             state.status = "Gmail access was not granted"
         } catch {
             state.status = "Gmail sync failed: \(error.localizedDescription)"
         }
+    }
+
+    @MainActor
+    private func makeBackup() {
+        let all = (try? context.fetch(FetchDescriptor<TxRecord>())) ?? []
+        let rows = all.map {
+            CsvExporter.Row(date: $0.date, amountMinor: $0.amountMinor, currency: $0.currency, merchant: $0.merchant,
+                            category: $0.category, source: $0.sourceName, messageId: $0.externalId, description: $0.details)
+        }
+        backup = CsvDocument(text: CsvExporter.csv(rows))
+        exporting = true
+    }
+}
+
+/// A CSV file for the Save to Files sheet.
+struct CsvDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.commaSeparatedText] }
+    var text: String
+
+    init(text: String) { self.text = text }
+
+    init(configuration: ReadConfiguration) throws {
+        text = configuration.file.regularFileContents.map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }
