@@ -25,7 +25,7 @@ class GmailClient(private val accessToken: String) {
                 append("$BASE/messages?maxResults=100&q=").append(enc(query))
                 page?.let { append("&pageToken=").append(enc(it)) }
             }
-            val json = get(url)
+            val json = httpGet(url)
             json.optJSONArray("messages")?.let { arr ->
                 for (i in 0 until arr.length()) ids += arr.getJSONObject(i).getString("id")
             }
@@ -35,7 +35,7 @@ class GmailClient(private val accessToken: String) {
     }
 
     suspend fun get(id: String): EmailMessage = withContext(Dispatchers.IO) {
-        val json = get("$BASE/messages/${enc(id)}?format=full")
+        val json = httpGet("$BASE/messages/${enc(id)}?format=full")
         val payload = json.getJSONObject("payload")
         val headers = payload.optJSONArray("headers")
         fun header(name: String): String {
@@ -81,7 +81,7 @@ class GmailClient(private val accessToken: String) {
         .replace(Regex("[ \\t]+"), " ")
         .replace(Regex("\\n\\s*\\n+"), "\n")
 
-    private fun get(url: String): JSONObject {
+    private fun httpGet(url: String): JSONObject {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.setRequestProperty("Authorization", "Bearer $accessToken")
