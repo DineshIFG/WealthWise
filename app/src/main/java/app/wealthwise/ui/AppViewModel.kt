@@ -26,6 +26,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     val month = MutableStateFlow(YearMonth.now())
     val currency: StateFlow<String> = c.settings.currency
     val lastGmailSync: StateFlow<Long> = c.settings.lastGmailSync
+    val gmailNeedsSignIn: StateFlow<Boolean> = c.settings.gmailNeedsSignIn
 
     /** Short status line shown in Settings / snackbars. */
     val status = MutableStateFlow<String?>(null)
@@ -84,6 +85,40 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             status.value = "Gmail sync failed: ${e.message}"
         } finally {
             syncing.value = false
+        }
+    }
+
+    /** Called when the app comes to the foreground: quiet sync if Gmail is connected and the last sync is over 15 minutes old. */
+    fun autoSync(context: android.content.Context) {
+        if (syncing.value) return
+        viewModelScope.launch {
+            syncing.value = true
+            try {
+                when (val o = c.gmailSync.runSilently(context.applicationContext, minAgeMillis = 15 * 60_000L)) {
+                    is app.wealthwise.gmail.GmailSync.SilentOutcome.Synced ->
+                        if (o.result.added > 0) status.value = "Synced ${o.result.added} new transactions from Gmail"
+                    app.wealthwise.gmail.GmailSync.SilentOutcome.NeedsSignIn ->
+                        status.value = "Gmail sign-in expired. Tap Connect Gmail in Settings."
+                    app.wealthwise.gmail.GmailSync.SilentOutcome.Skipped -> {}
+                }
+            } catch (e: Exception) {
+                // Offline or a temporary Google error: stay quiet, the next open or background run retries.
+            } finally {
+                syncing.value = false
+            }
+        }
+    }
+
+    /** Writes every transaction as CSV to [uri] (from the system "Save as" picker). */
+    fun exportCsv(context: android.content.Context, uri: android.net.Uri) = viewModelScope.launch {
+        status.value = try {
+            val (csv, count) = repo.exportCsv()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+            }
+            "Exported $count transactions"
+        } catch (e: Exception) {
+            "Export failed: ${e.message}"
         }
     }
 

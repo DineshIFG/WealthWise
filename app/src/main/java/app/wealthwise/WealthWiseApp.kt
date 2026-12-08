@@ -14,6 +14,7 @@ class WealthWiseApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        app.wealthwise.gmail.GmailSyncWorker.schedule(this)
     }
 }
 

@@ -33,6 +33,12 @@ object GmailAuth {
         return toOutcome(result)
     }
 
+    /** For auto / background sync: never shows UI. Returns NeedsConsent if the user must sign in again. */
+    suspend fun authorizeSilently(context: Context): Outcome {
+        val result = Identity.getAuthorizationClient(context).authorize(request).await()
+        return toOutcome(result)
+    }
+
     fun fromConsentResult(context: Context, data: Intent?): Outcome {
         val result = Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
         return toOutcome(result)

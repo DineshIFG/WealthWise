@@ -46,6 +46,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             WealthWiseTheme {
                 val vm: AppViewModel = viewModel(factory = viewModelFactory { initializer { AppViewModel(container) } })
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                // Quiet Gmail sync each time the app comes to the foreground.
+                androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+                    vm.autoSync(ctx)
+                    onStopOrDispose { }
+                }
                 WealthWiseRoot(vm)
             }
         }

@@ -41,6 +41,13 @@ Notes:
 - The app only searches for bank and receipt emails (`EmailParsers.GMAIL_QUERY`). The first sync looks back 6 months.
 - Emirates NBD credit card bill payments are skipped (they would double-count card purchases), and OnlineBanking@ transfer emails are skipped because alert@ already reports them.
 
+## Automatic sync and backup (Android)
+
+- **When you open the app:** if Gmail is connected and the last sync is over 15 minutes old, new emails are synced quietly.
+- **In the background:** about every 6 hours when the phone is online (Android WorkManager decides the exact time).
+- Neither ever shows a Google screen. If Google needs you to sign in again, Settings shows a note and the button becomes **Connect Gmail**.
+- **Backup:** Settings → Backup → **Export all transactions (CSV)** saves every transaction in the CSV format below (oldest first). Importing that file on Android or iPhone restores everything, and rows already in the app are skipped.
+
 ## CSV format
 
 ```
