@@ -8,7 +8,7 @@ The iOS version of WealthWise, written in SwiftUI. It has the same screens and r
 | Spending | Search and filter by month and category; tap a row to fix it, or add one by hand (+) |
 | Budgets | A monthly limit per category, with warnings at 80% and 100% |
 | Summary | Last 6 months of spending, category totals and top merchants |
-| Settings | Connect Gmail and sync, Google client ID, import a CSV, currency (AED by default), add categories |
+| Settings | Connect Gmail and sync, Google client ID, import a CSV, export a CSV backup, currency (AED by default), add categories |
 
 ## Layout
 
@@ -40,7 +40,9 @@ GitHub builds the app on a Mac for you on every push that changes `ios/` (workfl
 1. Open the latest **iOS** run under **Actions** and download `wealthwise-ios-unsigned-ipa`. Unzip it to get `WealthWise-unsigned.ipa`.
 2. On a Windows PC or Mac, install **Sideloadly** (https://sideloadly.io), plug in your iPhone, drop the `.ipa` in, enter your Apple ID and press **Start**. Sideloadly signs it with your Apple ID and installs it.
 3. On the iPhone: turn on **Developer Mode** and trust your Apple ID as in step 5 above.
-4. With a free Apple ID, repeat step 2 every 7 days. Your data stays on the phone as long as you don't delete the app.
+4. With a free Apple ID, repeat step 2 every 7 days, installing **over** the existing app with the same Apple ID. iOS treats that as an update, so your transactions, budgets and Gmail sign-in stay. Sideloadly's auto-refresh can do this for you while the PC and iPhone are on the same Wi-Fi.
+
+Deleting the app, or installing with a different Apple ID, starts it empty. Use **Settings → Backup → Export all transactions (CSV)** now and then, and import that file again if you ever need to.
 
 ## Turning on Gmail sync (one-time)
 
@@ -55,6 +57,7 @@ Use the **same Google Cloud project** as the Android app (Gmail API already enab
 5. Tap **Connect Gmail**, sign in, and allow read-only access.
 
 Notes:
+- Once connected, the app syncs by itself whenever you open it (if the last sync was over 15 minutes ago), and iOS also wakes it in the background now and then to sync. iOS decides when that happens (usually a few times a day, more if you use the app often), so open the app if you want the latest. **Sync now** still works any time.
 - After the first sign-in, a refresh token is kept in the iPhone Keychain, so **Sync now** usually needs no sign-in. While the Google project is in Testing, Google expires it about once a week; the app then opens the sign-in page again.
 - The app searches only for bank and receipt emails (same query as Android). The first sync looks back 6 months.
 - Emirates NBD credit card bill payments are skipped (they would double-count card purchases), and OnlineBanking@ transfer emails are skipped because alert@ already reports them.

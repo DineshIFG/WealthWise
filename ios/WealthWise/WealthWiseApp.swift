@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftData
 import SwiftUI
 import WealthWiseCore
@@ -6,6 +7,11 @@ import WealthWiseCore
 struct WealthWiseApp: App {
     @StateObject private var settings = AppSettings.shared
     @StateObject private var state = AppState()
+    @Environment(\.scenePhase) private var scenePhase
+
+    // One container for the UI and the background refresh.
+    // swiftlint:disable:next force_try
+    static let container = try! ModelContainer(for: TxRecord.self, CategoryRecord.self, BudgetRecord.self, MerchantRule.self)
 
     var body: some Scene {
         WindowGroup {
@@ -14,7 +20,41 @@ struct WealthWiseApp: App {
                 .environmentObject(state)
                 .tint(Palette.teal)
         }
-        .modelContainer(for: [TxRecord.self, CategoryRecord.self, BudgetRecord.self, MerchantRule.self])
+        .modelContainer(Self.container)
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: Task { await autoSync() }
+            case .background: Self.scheduleBackgroundSync()
+            default: break
+            }
+        }
+        .backgroundTask(.appRefresh(SyncService.backgroundTaskId)) {
+            Self.scheduleBackgroundSync() // keep the chain going
+            await Self.backgroundSync()
+        }
+    }
+
+    /// Sync when the app is opened, if Gmail is connected and the last sync is over 15 minutes old.
+    @MainActor
+    private func autoSync() async {
+        guard !state.syncing else { return }
+        state.syncing = true
+        defer { state.syncing = false }
+        if let msg = await SyncService.autoSync(context: Self.container.mainContext, settings: settings) {
+            state.status = msg
+        }
+    }
+
+    @MainActor
+    private static func backgroundSync() async {
+        _ = await SyncService.autoSync(context: container.mainContext, settings: AppSettings.shared)
+    }
+
+    /// Asks iOS to wake the app in about 4 hours. iOS decides the real time (it learns when you use the app).
+    nonisolated static func scheduleBackgroundSync() {
+        let request = BGAppRefreshTaskRequest(identifier: SyncService.backgroundTaskId)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 4 * 60 * 60)
+        try? BGTaskScheduler.shared.submit(request)
     }
 }
 
