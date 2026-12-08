@@ -17,6 +17,18 @@ android {
         versionName = "0.1.0"
     }
 
+    // A fixed debug key, committed on purpose: every build (Android Studio or GitHub Actions)
+    // has the same SHA-1, so the Google Cloud OAuth client only has to be registered once.
+    // For personal use only. Use a separate, secret key before publishing to Play Store.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("wealthwise-debug.jks")
+            storePassword = "android"
+            keyAlias = "wealthwise"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

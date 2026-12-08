@@ -32,9 +32,8 @@ The app uses your own Google Cloud project, so no third party ever sees your ema
 3. **APIs & Services → OAuth consent screen** (or **Google Auth Platform**): choose **External**, fill in the app name and your email, and add the scope `https://www.googleapis.com/auth/gmail.readonly`. Under **Test users** (Audience), add your own Gmail address. Leave the app in **Testing**.
 4. **Credentials → Create credentials → OAuth client ID → Android**:
    - Package name: `app.wealthwise`
-   - SHA-1: the fingerprint of the key that signs the APK you install.
-     - For APKs built by GitHub Actions, the debug key changes on each runner, so for a stable key add a keystore to the repo secrets (ask Claude to set this up), or build from Android Studio.
-     - For Android Studio builds, run `./gradlew signingReport` and copy the SHA1 of the `debug` variant.
+   - SHA-1: `C7:B0:86:9A:E0:73:EC:E8:41:79:B0:96:5E:9E:90:D6:E2:C6:6A:2B`
+     (from `app/wealthwise-debug.jks`, which signs every debug build, both from GitHub Actions and Android Studio).
 5. Open WealthWise → **Settings → Connect Gmail**, pick your account, and allow read-only access.
 
 Notes:
