@@ -8,7 +8,7 @@ The iOS version of WealthWise, written in SwiftUI. It has the same screens and r
 | Spending | Search and filter by month and category; tap a row to fix it, or add one by hand (+) |
 | Budgets | A monthly limit per category, with warnings at 80% and 100% |
 | Summary | Last 6 months of spending, category totals and top merchants |
-| Settings | Connect Gmail and sync, Google client ID, import a CSV, export a CSV backup, currency (AED by default), add categories |
+| Settings | Connect one or more Gmail inboxes, Google client ID, ATM / cash wallet setting, currency picker (AED by default), import a CSV, export a CSV backup, add categories |
 
 ## Layout
 
@@ -55,10 +55,13 @@ Use the **same Google Cloud project** as the Android app (Gmail API already enab
 3. Copy the **Client ID** (it ends with `.apps.googleusercontent.com`).
 4. In the app: **Settings → Google iOS client ID**, paste it, tap **Save client ID**.
 5. Tap **Connect Gmail**, sign in, and allow read-only access.
+6. For another inbox, tap **Add another inbox**; Google shows its account chooser. Each address must be a **Test user** in the Google project while it is in Testing.
 
 Notes:
-- Once connected, the app syncs by itself whenever you open it (if the last sync was over 15 minutes ago), and iOS also wakes it in the background now and then to sync. iOS decides when that happens (usually a few times a day, more if you use the app often), so open the app if you want the latest. **Sync now** still works any time.
-- After the first sign-in, a refresh token is kept in the iPhone Keychain, so **Sync now** usually needs no sign-in. While the Google project is in Testing, Google expires it about once a week; the app then opens the sign-in page again.
+- Once connected, the app syncs by itself whenever you open it (if the last sync was over 15 minutes ago), and iOS also wakes it in the background now and then to sync. iOS decides when that happens (usually a few times a day, more if you use the app often), so open the app if you want the latest. **Sync all** still works any time.
+- Each inbox has its own refresh token in the iPhone Keychain, so syncing needs no sign-in. While the Google project is in Testing, Google expires it about once a week; Settings then shows **Reconnect** next to that inbox.
+- Removing an inbox asks whether to keep or delete its transactions, and revokes WealthWise's access at Google.
+- The cash wallet, currency and CSV columns work exactly as on Android (see the main README).
 - The app searches only for bank and receipt emails (same query as Android). The first sync looks back 6 months.
 - Emirates NBD credit card bill payments are skipped (they would double-count card purchases), and OnlineBanking@ transfer emails are skipped because alert@ already reports them.
 

@@ -1,8 +1,10 @@
 import Foundation
 
 /// Writes transactions in the same CSV format that `CsvImporter` reads, so an export is a full backup.
+/// The last three columns (kind, wallet, email_account) came with the cash wallet and multiple inboxes;
+/// older app versions ignore them.
 public enum CsvExporter {
-    public static let header = "date,amount,currency,merchant,category,source,message_id,description"
+    public static let header = "date,amount,currency,merchant,category,source,message_id,description,kind,wallet,email_account"
 
     public struct Row: Sendable {
         public let date: LocalDate
@@ -13,9 +15,16 @@ public enum CsvExporter {
         public let source: String?
         public let messageId: String?
         public let description: String?
+        public let kind: TxKind
+        public let wallet: Wallet
+        public let account: String?
 
         public init(date: LocalDate, amountMinor: Int64, currency: String, merchant: String, category: String,
-                    source: String?, messageId: String?, description: String?) {
+                    source: String?, messageId: String?, description: String?,
+                    kind: TxKind = .spend, wallet: Wallet = .bank, account: String? = nil) {
+            self.kind = kind
+            self.wallet = wallet
+            self.account = account
             self.date = date
             self.amountMinor = amountMinor
             self.currency = currency
@@ -33,6 +42,7 @@ public enum CsvExporter {
             let fields = [
                 r.date.description, amount(r.amountMinor), r.currency, r.merchant, r.category,
                 r.source ?? "", r.messageId ?? "", r.description ?? "",
+                r.kind.rawValue, r.wallet.rawValue, r.account ?? "",
             ]
             out += fields.map(escape).joined(separator: ",") + "\n"
         }

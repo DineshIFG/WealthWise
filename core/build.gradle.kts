@@ -15,6 +15,8 @@ kotlin {
 
 dependencies {
     testImplementation(kotlin("test"))
+    // Real SQLite for testing the Room migration SQL in DbMigrations.
+    testImplementation("org.xerial:sqlite-jdbc:3.47.1.0")
 }
 
 tasks.test {

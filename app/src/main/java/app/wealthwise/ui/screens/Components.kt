@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.wealthwise.core.Currencies
 import app.wealthwise.core.Money
 import app.wealthwise.data.CategoryEntity
 import app.wealthwise.data.TransactionEntity
@@ -46,7 +47,10 @@ import java.time.format.DateTimeFormatter
 val MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
 val DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM")
 
-fun money(minor: Long, currency: String) = Money(minor, currency).format()
+fun money(minor: Long, currency: String) = Money.format(minor, currency)
+
+/** Short label for a synced inbox: "me@gmail.com" stays as is. */
+fun accountLabel(email: String?): String = email ?: "Gmail"
 
 fun categoryColor(name: String, categories: List<CategoryEntity>): Color =
     categories.firstOrNull { it.name == name }?.let { Color(it.colorArgb) } ?: Color(0xFF64748B)
@@ -71,22 +75,58 @@ fun ColorDot(color: Color, size: Dp = 12.dp) {
     Box(Modifier.size(size).background(color, CircleShape))
 }
 
+/** "Cash", "To cash wallet" or the inbox it was synced from. */
+fun walletLabel(t: TransactionEntity): String? = when {
+    t.isCashIn -> "To cash wallet"
+    t.paidWithCash -> "Cash"
+    t.accountEmail != null -> t.accountEmail
+    else -> null
+}
+
 @Composable
 fun TransactionRow(t: TransactionEntity, categories: List<CategoryEntity>, onClick: (() -> Unit)? = null) {
-    val income = t.amountMinor < 0
+    val income = t.amountMinor < 0 && !t.isCashIn
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     ListItem(
         modifier = if (onClick != null) Modifier.clickableRow(onClick) else Modifier,
         leadingContent = { ColorDot(categoryColor(t.category, categories), 14.dp) },
         headlineContent = { Text(t.merchant, maxLines = 1) },
-        supportingContent = { Text("${t.category} · ${t.date.format(DAY_FMT)}", maxLines = 1) },
+        supportingContent = {
+            Text(listOfNotNull(t.category, t.date.format(DAY_FMT), walletLabel(t)).joinToString(" · "), maxLines = 1)
+        },
         trailingContent = {
             Text(
                 (if (income) "+" else "") + money(kotlin.math.abs(t.amountMinor), t.currency),
-                color = if (income) Positive else MaterialTheme.colorScheme.onSurface,
+                color = when {
+                    t.isCashIn -> muted
+                    income -> Positive
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
                 fontWeight = FontWeight.SemiBold,
             )
         },
     )
+}
+
+/** Drop-down of the supported currencies. */
+@Composable
+fun CurrencyPicker(selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            val name = Currencies.info(selected)?.name
+            Text(if (name != null) "$selected · $name" else selected, modifier = Modifier.weight(1f))
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Currencies.all.forEach { c ->
+                DropdownMenuItem(
+                    text = { Text("${c.code} · ${c.name}") },
+                    onClick = { onSelect(c.code); open = false },
+                )
+            }
+        }
+    }
 }
 
 private fun Modifier.clickableRow(onClick: () -> Unit) = this.clickable(onClick = onClick)

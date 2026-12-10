@@ -34,12 +34,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.rememberDatePickerState
 import app.wealthwise.core.AmountParser
+import app.wealthwise.core.CashRules
+import app.wealthwise.core.TxKind
+import app.wealthwise.core.Wallet
 import app.wealthwise.data.CategoryEntity
 import app.wealthwise.data.TransactionEntity
 import app.wealthwise.data.key
 import app.wealthwise.ui.AppViewModel
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 @Composable
 fun TransactionsScreen(vm: AppViewModel, modifier: Modifier) {
@@ -47,17 +58,23 @@ fun TransactionsScreen(vm: AppViewModel, modifier: Modifier) {
     val txs by vm.transactions.collectAsStateWithLifecycle()
     val cats by vm.categories.collectAsStateWithLifecycle()
     val cur by vm.currency.collectAsStateWithLifecycle()
+    val atmAsCash by vm.treatAtmAsCash.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var categoryFilter by remember { mutableStateOf<String?>(null) }
+    var sourceFilter by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var adding by remember { mutableStateOf(false) }
 
     val inMonth = txs.filter { it.yearMonth == month.key() }
+    // "Cash" plus each inbox, shown only when there is more than one source to pick from.
+    val sources = inMonth.mapNotNull { sourceKey(it) }.distinct().sorted()
     val shown = inMonth.filter { t ->
         (categoryFilter == null || t.category == categoryFilter) &&
+            (sourceFilter == null || sourceKey(t) == sourceFilter) &&
             (query.isBlank() || t.merchant.contains(query, true) || t.description.orEmpty().contains(query, true))
     }
     val usedCats = inMonth.map { it.category }.distinct().sorted()
+    val spent = shown.filter { it.txKind == TxKind.SPEND && it.amountMinor > 0 && it.currency == cur }.sumOf { it.amountMinor }
 
     Box(modifier.fillMaxSize()) {
         Column {
@@ -76,8 +93,16 @@ fun TransactionsScreen(vm: AppViewModel, modifier: Modifier) {
                     FilterChip(selected = categoryFilter == c, onClick = { categoryFilter = if (categoryFilter == c) null else c }, label = { Text(c) })
                 }
             }
+            if (sources.size > 1) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = sourceFilter == null, onClick = { sourceFilter = null }, label = { Text("All sources") })
+                    sources.forEach { s ->
+                        FilterChip(selected = sourceFilter == s, onClick = { sourceFilter = if (sourceFilter == s) null else s }, label = { Text(s) })
+                    }
+                }
+            }
             Text(
-                "${shown.size} transactions · ${money(shown.filter { it.amountMinor > 0 }.sumOf { it.amountMinor }, cur)} spent",
+                "${shown.size} transactions · ${money(spent, cur)} spent",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
@@ -86,7 +111,7 @@ fun TransactionsScreen(vm: AppViewModel, modifier: Modifier) {
             }
         }
         FloatingActionButton(onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-            Icon(Icons.Filled.Add, contentDescription = "Add transaction")
+            Icon(Icons.Filled.Add, contentDescription = "Add a payment")
         }
     }
 
@@ -99,10 +124,17 @@ fun TransactionsScreen(vm: AppViewModel, modifier: Modifier) {
         )
     }
     if (adding) {
-        AddTransactionDialog(cats, onDismiss = { adding = false }) { amount, merchant, category ->
-            vm.addManual(LocalDate.now(), amount, merchant, category); adding = false
+        AddPaymentDialog(cats, cur, atmAsCash, onDismiss = { adding = false }) { date, amount, merchant, category, currency, wallet, note ->
+            vm.addManual(date, amount, merchant, category, currency, wallet, note); adding = false
         }
     }
+}
+
+/** Filter key: "Cash" for cash activity, the inbox for synced rows, null for other manual / CSV rows. */
+private fun sourceKey(t: TransactionEntity): String? = when {
+    t.txWallet == Wallet.CASH -> "Cash"
+    t.source == "GMAIL" -> accountLabel(t.accountEmail)
+    else -> null
 }
 
 @Composable
@@ -117,13 +149,22 @@ private fun EditTransactionDialog(
     var amount by remember { mutableStateOf(String.format(java.util.Locale.US, "%.2f", t.amountMinor / 100.0)) }
     var category by remember { mutableStateOf(t.category) }
     var applyAll by remember { mutableStateOf(false) }
+    var cashIn by remember { mutableStateOf(t.isCashIn) }
+    var paidCash by remember { mutableStateOf(t.txWallet == Wallet.CASH) }
     val minor = AmountParser.toMinor(amount)
+    // A bank withdrawal can be moved in or out of the cash wallet; anything else can be marked as paid with cash.
+    val isWithdrawal = t.txWallet == Wallet.BANK && (t.isCashIn || t.category == CashRules.CASH_WITHDRAWAL)
+    val from = when {
+        t.accountEmail != null -> t.accountEmail
+        t.sourceName != null -> t.sourceName
+        else -> t.source.lowercase()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit transaction") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${t.date.format(DAY_FMT)} · from ${t.sourceName ?: t.source.lowercase()}", style = MaterialTheme.typography.bodySmall)
+                Text("${t.date.format(DAY_FMT)} · from $from · ${t.currency}", style = MaterialTheme.typography.bodySmall)
                 t.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedTextField(merchant, { merchant = it }, label = { Text("Merchant") }, singleLine = true)
                 OutlinedTextField(
@@ -131,6 +172,11 @@ private fun EditTransactionDialog(
                     isError = minor == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
                 CategoryPicker(category, cats, { category = it })
+                if (isWithdrawal) {
+                    SwitchRow("Move to cash wallet (not spending)", cashIn) { cashIn = it }
+                } else if (!t.isCashIn) {
+                    SwitchRow("Paid with cash", paidCash) { paidCash = it }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(applyAll, { applyAll = it })
                     Text("Always use this category for $merchant")
@@ -139,7 +185,12 @@ private fun EditTransactionDialog(
         },
         confirmButton = {
             TextButton(enabled = minor != null && merchant.isNotBlank(), onClick = {
-                onSave(t.copy(merchant = merchant.trim(), amountMinor = minor!!, category = category), applyAll)
+                val kind = if (isWithdrawal) (if (cashIn) TxKind.CASH_IN else TxKind.SPEND) else t.txKind
+                val wallet = if (isWithdrawal || t.isCashIn) t.txWallet else if (paidCash) Wallet.CASH else Wallet.BANK
+                onSave(
+                    t.copy(merchant = merchant.trim(), amountMinor = minor!!, category = category, kind = kind.name, wallet = wallet.name),
+                    applyAll,
+                )
             }) { Text("Save") }
         },
         dismissButton = {
@@ -152,25 +203,118 @@ private fun EditTransactionDialog(
 }
 
 @Composable
-private fun AddTransactionDialog(cats: List<CategoryEntity>, onDismiss: () -> Unit, onAdd: (Long, String, String) -> Unit) {
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** A payment entered by hand. Cash is the default: card and bank payments usually come from email. */
+@Composable
+fun AddPaymentDialog(
+    cats: List<CategoryEntity>,
+    appCurrency: String,
+    atmAsCash: Boolean,
+    onDismiss: () -> Unit,
+    onAdd: (LocalDate, Long, String, String, String, Wallet, String?) -> Unit,
+) {
+    var wallet by remember { mutableStateOf(Wallet.CASH) }
     var merchant by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(cats.firstOrNull()?.name ?: "Other") }
+    var currency by remember { mutableStateOf(appCurrency) }
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var note by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(cats.firstOrNull { it.name != CashRules.CASH_WITHDRAWAL }?.name ?: "Other") }
     val minor = AmountParser.toMinor(amount)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add spending (today)") },
+        title = { Text("Add a payment") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(merchant, { merchant = it }, label = { Text("Merchant") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = wallet == Wallet.CASH, onClick = { wallet = Wallet.CASH }, label = { Text("Cash") })
+                    FilterChip(selected = wallet == Wallet.BANK, onClick = { wallet = Wallet.BANK }, label = { Text("Card / bank") })
+                }
+                if (wallet == Wallet.CASH && !atmAsCash) {
+                    Text(
+                        "ATM withdrawals are counted as spending right now, so this cash payment counts twice. Turn on \"ATM withdrawals go to the cash wallet\" in Settings.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                OutlinedTextField(
+                    amount, { amount = it }, label = { Text("Amount") }, singleLine = true,
+                    isError = amount.isNotEmpty() && minor == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(merchant, { merchant = it }, label = { Text("Paid to / what for") }, singleLine = true)
                 CategoryPicker(category, cats, { category = it })
+                CurrencyPicker(currency, { currency = it })
+                DateButton(date) { date = it }
+                OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true)
             }
         },
         confirmButton = {
-            TextButton(enabled = minor != null && merchant.isNotBlank(), onClick = { onAdd(minor!!, merchant, category) }) { Text("Add") }
+            TextButton(enabled = minor != null && minor != 0L && merchant.isNotBlank(), onClick = {
+                onAdd(date, minor!!, merchant, category, currency, wallet, note)
+            }) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Cash that came in without an ATM email: starting cash in hand, cash received. Not income, not spending. */
+@Composable
+fun AddCashDialog(appCurrency: String, onDismiss: () -> Unit, onAdd: (LocalDate, Long, String, String?) -> Unit) {
+    var amount by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf(appCurrency) }
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var note by remember { mutableStateOf("") }
+    val minor = AmountParser.toMinor(amount)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add cash to wallet") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "For cash you already have, or cash received. ATM withdrawals from your synced emails are added automatically.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(
+                    amount, { amount = it }, label = { Text("Amount") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                CurrencyPicker(currency, { currency = it })
+                DateButton(date) { date = it }
+                OutlinedTextField(note, { note = it }, label = { Text("Note, e.g. Cash in hand") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = minor != null && minor > 0, onClick = { onAdd(date, minor!!, currency, note) }) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateButton(date: LocalDate, onChange: (LocalDate) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("Date: ${date.format(DAY_FMT)}") }
+    if (open) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                    open = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+        ) { DatePicker(state) }
+    }
 }

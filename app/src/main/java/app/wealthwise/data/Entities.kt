@@ -3,12 +3,17 @@ package app.wealthwise.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.wealthwise.core.TxKind
+import app.wealthwise.core.Wallet
 import java.time.LocalDate
 import java.time.YearMonth
 
 @Entity(
     tableName = "transactions",
-    indices = [Index(value = ["externalId"], unique = true), Index("yearMonth"), Index("category")],
+    indices = [
+        Index(value = ["externalId"], unique = true), Index("yearMonth"), Index("category"),
+        Index("accountEmail"), Index("fingerprint"),
+    ],
 )
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -27,9 +32,32 @@ data class TransactionEntity(
     val externalId: String? = null,
     val description: String? = null,
     val note: String? = null,
+    /** SPEND or CASH_IN (money moved into the cash wallet, e.g. an ATM withdrawal). See [TxKind]. */
+    val kind: String = TxKind.SPEND.name,
+    /** BANK or CASH: which wallet paid. */
+    val wallet: String = Wallet.BANK.name,
+    /** The connected email account this was synced from; null for manual / CSV rows. */
+    val accountEmail: String? = null,
+    /** RFC 822 Message-ID of the email, to skip the same alert arriving in two connected inboxes. */
+    val fingerprint: String? = null,
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(epochDay)
+    val txKind: TxKind get() = TxKind.parse(kind) ?: TxKind.SPEND
+    val txWallet: Wallet get() = Wallet.parse(wallet) ?: Wallet.BANK
+    val isCashIn: Boolean get() = txKind == TxKind.CASH_IN
+    val paidWithCash: Boolean get() = txWallet == Wallet.CASH && txKind == TxKind.SPEND
 }
+
+/** A connected Gmail inbox. Each bank may send its alerts to a different one. */
+@Entity(tableName = "email_accounts")
+data class EmailAccountEntity(
+    @PrimaryKey val email: String,
+    val addedAt: Long,
+    /** Epoch millis of the last successful sync of this inbox, 0 if never. */
+    val lastSyncMillis: Long = 0,
+    /** True when Google needs the user to sign in to this account again. */
+    val needsSignIn: Boolean = false,
+)
 
 @Entity(tableName = "categories")
 data class CategoryEntity(

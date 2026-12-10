@@ -12,11 +12,11 @@ struct SummaryView: View {
     var body: some View {
         let cur = settings.currency
         let items = txs.map(\.spendItem)
-        let summary = Summaries.month(items, state.month)
+        let summary = Summaries.month(items, state.month, currency: cur)
         // Spending totals for the last 6 months ending at the selected month.
         let trend = (0...5).reversed().map { back -> TrendPoint in
             let ym = state.month.minusMonths(back)
-            return TrendPoint(month: ym, total: Summaries.month(items, ym).totalMinor)
+            return TrendPoint(month: ym, total: Summaries.month(items, ym, currency: cur).totalMinor)
         }
 
         NavigationStack {

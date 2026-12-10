@@ -1,22 +1,29 @@
 package app.wealthwise.ui
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.wealthwise.AppContainer
 import app.wealthwise.core.BudgetStatus
+import app.wealthwise.core.CashWallet
 import app.wealthwise.core.MonthSummary
 import app.wealthwise.core.SpendItem
 import app.wealthwise.core.Summaries
+import app.wealthwise.core.Wallet
 import app.wealthwise.data.CategoryEntity
+import app.wealthwise.data.EmailAccountEntity
 import app.wealthwise.data.TransactionEntity
 import app.wealthwise.data.toYearMonth
 import app.wealthwise.gmail.GmailClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -25,8 +32,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     val month = MutableStateFlow(YearMonth.now())
     val currency: StateFlow<String> = c.settings.currency
-    val lastGmailSync: StateFlow<Long> = c.settings.lastGmailSync
-    val gmailNeedsSignIn: StateFlow<Boolean> = c.settings.gmailNeedsSignIn
+    val treatAtmAsCash: StateFlow<Boolean> = c.settings.treatAtmAsCash
 
     /** Short status line shown in Settings / snackbars. */
     val status = MutableStateFlow<String?>(null)
@@ -38,19 +44,29 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     val categories: StateFlow<List<CategoryEntity>> =
         repo.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val summary: StateFlow<MonthSummary> = combine(transactions, month) { txs, m ->
-        Summaries.month(txs.toItems(), m)
+    val emailAccounts: StateFlow<List<EmailAccountEntity>> =
+        repo.emailAccounts.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val summary: StateFlow<MonthSummary> = combine(transactions, month, currency) { txs, m, cur ->
+        Summaries.month(txs.toItems(), m, cur)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Summaries.month(emptyList(), YearMonth.now()))
 
     /** Spending totals for the last 6 months ending at the selected month. */
-    val trend: StateFlow<List<Pair<YearMonth, Long>>> = combine(transactions, month) { txs, m ->
+    val trend: StateFlow<List<Pair<YearMonth, Long>>> = combine(transactions, month, currency) { txs, m, cur ->
         val all = txs.toItems()
-        (5 downTo 0).map { back -> m.minusMonths(back.toLong()) }.map { ym -> ym to Summaries.month(all, ym).totalMinor }
+        (5 downTo 0).map { back -> m.minusMonths(back.toLong()) }.map { ym -> ym to Summaries.month(all, ym, cur).totalMinor }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val budgets: StateFlow<List<BudgetStatus>> = combine(transactions, repo.budgets, month, currency) { txs, b, m, cur ->
         Summaries.budgets(txs.toItems(), m, b.associate { it.category to it.limitMinor }, cur)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Cash in hand per currency (withdrawals and cash added, minus cash payments). Null when there is no cash activity. */
+    val cashBalances: StateFlow<Map<String, Long>?> = combine(transactions, currency) { txs, cur ->
+        val items = txs.toItems()
+        if (!CashWallet.hasActivity(items)) null
+        else CashWallet.balances(items).toMutableMap().also { if (cur !in it) it[cur] = 0L }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         viewModelScope.launch { repo.ensureSeeded() }
@@ -74,46 +90,86 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         r.getOrNull()?.let { latestMonth()?.let { m -> month.value = m } }
     }
 
-    fun syncGmail(accessToken: String) = viewModelScope.launch {
+    // --- Email accounts ---
+
+    /** After the user picked an inbox and Google gave a token: save the inbox and run its first sync. */
+    fun connectAccount(email: String, accessToken: String) = viewModelScope.launch {
         syncing.value = true
         try {
-            val r = c.gmailSync.run(accessToken) { status.value = it }
-            status.value = "Gmail sync done: ${r.added} new transactions from ${r.scanned} emails"
-        } catch (e: GmailClient.AuthExpired) {
-            status.value = "Gmail sign-in expired. Tap Connect Gmail again."
+            val (actual, r) = c.gmailSync.connect(email, accessToken) { status.value = it }
+            status.value = "Connected $actual: ${r.added} new transactions from ${r.scanned} emails"
         } catch (e: Exception) {
-            status.value = "Gmail sync failed: ${e.message}"
+            status.value = "Could not connect $email: ${e.message}"
         } finally {
             syncing.value = false
         }
     }
 
-    /** Called when the app comes to the foreground: quiet sync if Gmail is connected and the last sync is over 15 minutes old. */
-    fun autoSync(context: android.content.Context) {
+    /** Sync one inbox with a fresh token (Reconnect button). */
+    fun syncAccount(email: String, accessToken: String) = viewModelScope.launch {
+        syncing.value = true
+        try {
+            val r = c.gmailSync.syncAccount(email, accessToken) { status.value = it }
+            status.value = "$email: ${r.added} new transactions from ${r.scanned} emails"
+        } catch (e: GmailClient.AuthExpired) {
+            repo.setNeedsSignIn(email, true)
+            status.value = "$email: sign-in expired. Tap Reconnect."
+        } catch (e: Exception) {
+            status.value = "$email: sync failed: ${e.message}"
+        } finally {
+            syncing.value = false
+        }
+    }
+
+    /** "Sync all now": every inbox, no sign-in screens. Inboxes that need one are flagged in Settings. */
+    fun syncAll(context: Context) = runAllSync(context, minAgeMillis = 0L, quiet = false)
+
+    /** Called when the app comes to the foreground: quiet sync of inboxes not synced in the last 15 minutes. */
+    fun autoSync(context: Context) = runAllSync(context, minAgeMillis = 15 * 60_000L, quiet = true)
+
+    private fun runAllSync(context: Context, minAgeMillis: Long, quiet: Boolean) {
         if (syncing.value) return
         viewModelScope.launch {
             syncing.value = true
             try {
-                when (val o = c.gmailSync.runSilently(context.applicationContext, minAgeMillis = 15 * 60_000L)) {
-                    is app.wealthwise.gmail.GmailSync.SilentOutcome.Synced ->
-                        if (o.result.added > 0) status.value = "Synced ${o.result.added} new transactions from Gmail"
-                    app.wealthwise.gmail.GmailSync.SilentOutcome.NeedsSignIn ->
-                        status.value = "Gmail sign-in expired. Tap Connect Gmail in Settings."
-                    app.wealthwise.gmail.GmailSync.SilentOutcome.Skipped -> {}
+                val r = c.gmailSync.syncAllSilently(context.applicationContext, minAgeMillis) { if (!quiet) status.value = it }
+                    ?: return@launch
+                val msg = buildList {
+                    if (r.added > 0 || !quiet) add("${r.added} new transactions from ${r.synced.size} inbox${if (r.synced.size == 1) "" else "es"}")
+                    if (r.needsSignIn.isNotEmpty()) add("sign in again: ${r.needsSignIn.joinToString()}")
+                    if (r.failed.isNotEmpty() && !quiet) add("failed: ${r.failed.joinToString()}")
                 }
+                if (msg.isNotEmpty()) status.value = msg.joinToString(" · ").replaceFirstChar { it.uppercase() }
             } catch (e: Exception) {
-                // Offline or a temporary Google error: stay quiet, the next open or background run retries.
+                // Offline or a temporary Google error: stay quiet on auto sync, the next open or background run retries.
+                if (!quiet) status.value = "Sync failed: ${e.message}"
             } finally {
                 syncing.value = false
             }
         }
     }
 
+    fun removeAccount(context: Context, email: String, deleteTransactions: Boolean) = viewModelScope.launch {
+        val deleted = c.gmailSync.disconnect(context.applicationContext, email, deleteTransactions)
+        status.value = if (deleteTransactions) "Removed $email and $deleted of its transactions" else "Removed $email. Its transactions are kept."
+    }
+
+    // --- Settings ---
+
+    fun setTreatAtmAsCash(on: Boolean) = viewModelScope.launch { repo.setTreatAtmAsCash(on) }
+
+    suspend fun countInCurrency(code: String) = repo.countInCurrency(code)
+
+    fun setCurrency(code: String, relabelExisting: Boolean) = viewModelScope.launch {
+        repo.setCurrency(code, relabelExisting)
+        status.value = "Currency set to ${currency.value}"
+    }
+
     /** Writes every transaction as CSV to [uri] (from the system "Save as" picker). */
-    fun exportCsv(context: android.content.Context, uri: android.net.Uri) = viewModelScope.launch {
+    fun exportCsv(context: Context, uri: Uri) = viewModelScope.launch {
         status.value = try {
             val (csv, count) = repo.exportCsv()
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
             }
             "Exported $count transactions"
@@ -122,24 +178,27 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    // --- Transactions ---
+
     fun updateTransaction(t: TransactionEntity, applyToMerchant: Boolean) =
         viewModelScope.launch { repo.updateTransaction(t, applyToMerchant) }
 
     fun deleteTransaction(t: TransactionEntity) = viewModelScope.launch { repo.deleteTransaction(t) }
 
-    fun addManual(date: LocalDate, amountMinor: Long, merchant: String, category: String) =
-        viewModelScope.launch { repo.addManual(date, amountMinor, merchant, category) }
+    fun addManual(date: LocalDate, amountMinor: Long, merchant: String, category: String, currency: String, wallet: Wallet, note: String?) =
+        viewModelScope.launch { repo.addManual(date, amountMinor, merchant, category, currency, wallet, note) }
+
+    fun addCash(date: LocalDate, amountMinor: Long, currency: String, note: String?) =
+        viewModelScope.launch { repo.addCash(date, amountMinor, currency, note) }
 
     fun setBudget(category: String, limitMinor: Long) = viewModelScope.launch { repo.setBudget(category, limitMinor) }
 
     fun addCategory(name: String) = viewModelScope.launch { if (name.isNotBlank()) repo.addCategory(name) }
-
-    fun setCurrency(code: String) = c.settings.setCurrency(code)
 
     fun clearStatus() { status.value = null }
 
     private fun latestMonth(): YearMonth? = transactions.value.maxOfOrNull { it.yearMonth }?.toYearMonth()
 
     private fun List<TransactionEntity>.toItems() =
-        map { SpendItem(it.yearMonth.toYearMonth(), it.category, it.merchant, it.amountMinor) }
+        map { SpendItem(it.yearMonth.toYearMonth(), it.category, it.merchant, it.amountMinor, it.currency, it.txKind, it.txWallet) }
 }

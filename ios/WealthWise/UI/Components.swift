@@ -64,22 +64,43 @@ struct ColorDot: View {
     var body: some View { Circle().fill(color).frame(width: size, height: size) }
 }
 
+/// "Cash", "To cash wallet" or the inbox a transaction was synced from.
+func walletLabel(_ t: TxRecord) -> String? {
+    if t.isCashIn { return "To cash wallet" }
+    if t.paidWithCash { return "Cash" }
+    return t.accountEmail
+}
+
 struct TransactionRow: View {
     let t: TxRecord
     let categories: [CategoryRecord]
 
     var body: some View {
-        let income = t.amountMinor < 0
+        let income = t.amountMinor < 0 && !t.isCashIn
+        let detail = [t.category, t.date.shortTitle, walletLabel(t)].compactMap { $0 }.joined(separator: " · ")
         HStack(spacing: 12) {
             ColorDot(color: categoryColor(t.category, categories), size: 14)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.merchant).lineLimit(1)
-                Text("\(t.category) · \(t.date.shortTitle)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             Text((income ? "+" : "") + money(abs(t.amountMinor), t.currency))
                 .fontWeight(.semibold)
-                .foregroundStyle(income ? Palette.positive : .primary)
+                .foregroundStyle(t.isCashIn ? Color.secondary : (income ? Palette.positive : Color.primary))
+        }
+    }
+}
+
+/// Picker of the supported currencies.
+struct CurrencyPicker: View {
+    let title: String
+    @Binding var selection: String
+
+    var body: some View {
+        Picker(title, selection: $selection) {
+            ForEach(Currencies.all) { c in Text("\(c.code) · \(c.name)").tag(c.code) }
+            if Currencies.info(selection) == nil { Text(selection).tag(selection) }
         }
     }
 }
