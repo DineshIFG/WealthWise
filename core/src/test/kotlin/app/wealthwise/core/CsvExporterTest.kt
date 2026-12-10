@@ -15,14 +15,35 @@ class CsvExporterTest {
         )
         val lines = csv.trimEnd().split("\r\n")
         assertEquals(CsvExporter.HEADER, lines[0])
-        assertEquals("2026-10-01,-0.05,AED,Refund,,,,", lines[1])
-        assertEquals("2026-11-02,1717.40,AED,DirectRemit to Sri Lanka,Remittance to Sri Lanka,Emirates NBD alert,abc,\"ref, \"\"X\"\"\"", lines[2])
+        assertEquals("2026-10-01,-0.05,AED,Refund,,,,,SPEND,BANK,", lines[1])
+        assertEquals("2026-11-02,1717.40,AED,DirectRemit to Sri Lanka,Remittance to Sri Lanka,Emirates NBD alert,abc,\"ref, \"\"X\"\"\",SPEND,BANK,", lines[2])
     }
 
     @Test fun roundTripsThroughImporter() {
         val original = CsvImporter.parse(javaClass.getResource("/sample-transactions.csv")!!.readText()).transactions
         val again = CsvImporter.parse(CsvExporter.write(original))
         assertTrue(again.errors.isEmpty())
-        assertEquals(original.sortedBy { it.date }.map { it.copy(source = Source.CSV) }, again.transactions)
+        assertEquals(original.sortedBy { it.date }.map { it.copy(source = Source.CSV, kind = it.kind ?: TxKind.SPEND) }, again.transactions)
+    }
+
+    @Test fun roundTripsCashWalletAndAccount() {
+        val rows = listOf(
+            ParsedTransaction(LocalDate.of(2026, 12, 1), Money(50000, "AED"), "ATM withdrawal", "Cash withdrawal", Source.GMAIL,
+                kind = TxKind.CASH_IN, account = "me@gmail.com"),
+            ParsedTransaction(LocalDate.of(2026, 12, 2), Money(1500, "AED"), "Tea shop", "Dining", Source.MANUAL, wallet = Wallet.CASH),
+        )
+        val back = CsvImporter.parse(CsvExporter.write(rows)).transactions
+        assertEquals(TxKind.CASH_IN, back[0].kind)
+        assertEquals("me@gmail.com", back[0].account)
+        assertEquals(Wallet.CASH, back[1].wallet)
+        assertEquals(Wallet.BANK, back[0].wallet)
+    }
+
+    @Test fun oldBackupsWithoutNewColumnsStillImport() {
+        val t = CsvImporter.parse("date,amount,currency,merchant,category,source,message_id,description\n2026-12-01,10,AED,X,,,,\n")
+            .transactions.single()
+        assertEquals(null, t.kind)
+        assertEquals(Wallet.BANK, t.wallet)
+        assertEquals(null, t.account)
     }
 }

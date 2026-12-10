@@ -11,14 +11,14 @@ import androidx.work.WorkerParameters
 import app.wealthwise.WealthWiseApp
 import java.util.concurrent.TimeUnit
 
-/** Background Gmail sync about every 6 hours when online. Never shows UI. */
+/** Background sync of all connected Gmail inboxes about every 6 hours when online. Never shows UI. */
 class GmailSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as WealthWiseApp).container
         return try {
-            // Skip if a sync ran in the last hour (e.g. when the app was opened).
-            container.gmailSync.runSilently(applicationContext, minAgeMillis = TimeUnit.HOURS.toMillis(1))
+            // Every connected inbox; skips inboxes synced in the last hour (e.g. when the app was opened).
+            container.gmailSync.syncAllSilently(applicationContext, minAgeMillis = TimeUnit.HOURS.toMillis(1))
             Result.success()
         } catch (e: Exception) {
             if (runAttemptCount < 3) Result.retry() else Result.failure()

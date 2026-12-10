@@ -7,11 +7,14 @@ import SwiftUI
 ///
 /// The sign-in page opens in a Safari sheet. Google sends the user back to
 /// `com.googleusercontent.apps.<id>:/oauth2redirect`, the reversed client ID.
-/// The refresh token is kept in the Keychain so later syncs need no sign-in,
+/// Each connected inbox has its own refresh token in the Keychain, so later syncs need no sign-in
 /// until Google expires it (about every 7 days while the Cloud project is in Testing).
 enum GmailAuth {
     static let scope = "https://www.googleapis.com/auth/gmail.readonly"
-    private static let refreshKey = "refreshToken"
+    /// Keychain key of the single-account version (no address was stored then).
+    static let legacyRefreshKey = "refreshToken"
+
+    static func refreshKey(for email: String) -> String { "refreshToken:\(email.lowercased())" }
 
     enum AuthError: LocalizedError {
         case missingClientId, badClientId, noCode, tokenFailed(String), needsSignIn
@@ -21,14 +24,36 @@ enum GmailAuth {
             case .badClientId: return "The client ID should end with .apps.googleusercontent.com"
             case .noCode: return "Google did not return a sign-in code."
             case .tokenFailed(let m): return "Google sign-in failed: \(m)"
-            case .needsSignIn: return "Gmail sign-in expired. Tap Connect Gmail again."
+            case .needsSignIn: return "Gmail sign-in expired. Tap Reconnect in Settings."
             }
         }
     }
 
-    static var isConnected: Bool { Keychain.get(refreshKey) != nil }
+    /// Tokens from a finished sign-in. The caller learns the address from the Gmail profile.
+    struct Tokens {
+        let access: String
+        let refresh: String?
+    }
 
-    static func disconnect() { Keychain.set(nil, for: refreshKey) }
+    static func hasToken(_ email: String) -> Bool { Keychain.get(refreshKey(for: email)) != nil }
+
+    static func saveRefresh(_ token: String?, for email: String) { Keychain.set(token, for: refreshKey(for: email)) }
+
+    /// Forgets the inbox on this phone and asks Google to remove WealthWise's access (best effort).
+    static func disconnect(_ email: String) async {
+        let key = refreshKey(for: email)
+        if let refresh = Keychain.get(key) { await revoke(refresh) }
+        Keychain.set(nil, for: key)
+    }
+
+    static func revoke(_ token: String) async {
+        var c = URLComponents(string: "https://oauth2.googleapis.com/revoke")!
+        c.queryItems = [.init(name: "token", value: token)]
+        var req = URLRequest(url: c.url!, timeoutInterval: 15)
+        req.httpMethod = "POST"
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        _ = try? await URLSession.shared.data(for: req)
+    }
 
     /// "123-abc.apps.googleusercontent.com" -> "com.googleusercontent.apps.123-abc"
     static func redirectScheme(for clientId: String) throws -> String {
@@ -39,9 +64,13 @@ enum GmailAuth {
         return "com.googleusercontent.apps." + String(id.dropLast(suffix.count))
     }
 
-    /// A fresh access token from the saved refresh token, or nil when the user must sign in again.
-    static func accessTokenFromRefresh(clientId: String) async throws -> String? {
-        guard let refresh = Keychain.get(refreshKey) else { return nil }
+    /// A fresh access token from the inbox's saved refresh token, or nil when the user must sign in again.
+    static func accessToken(for email: String, clientId: String) async throws -> String? {
+        try await accessTokenFromRefresh(key: refreshKey(for: email), clientId: clientId)
+    }
+
+    static func accessTokenFromRefresh(key: String, clientId: String) async throws -> String? {
+        guard let refresh = Keychain.get(key) else { return nil }
         do {
             let json = try await tokenRequest([
                 "client_id": clientId,
@@ -50,14 +79,15 @@ enum GmailAuth {
             ])
             return json["access_token"] as? String
         } catch AuthError.tokenFailed(let m) where m.contains("invalid_grant") {
-            disconnect()
+            Keychain.set(nil, for: key)
             return nil
         }
     }
 
     /// Full sign-in: opens Google's page, then swaps the code for tokens.
+    /// `loginHint` pre-selects the account when reconnecting an inbox; without it Google shows the account chooser.
     @MainActor
-    static func signIn(clientId rawId: String, session: WebAuthenticationSession) async throws -> String {
+    static func signIn(clientId rawId: String, session: WebAuthenticationSession, loginHint: String? = nil) async throws -> Tokens {
         let clientId = rawId.trimmingCharacters(in: .whitespacesAndNewlines)
         let scheme = try redirectScheme(for: clientId)
         let redirect = "\(scheme):/oauth2redirect"
@@ -72,8 +102,10 @@ enum GmailAuth {
             .init(name: "scope", value: scope),
             .init(name: "code_challenge", value: challenge),
             .init(name: "code_challenge_method", value: "S256"),
-            .init(name: "prompt", value: "consent"),
+            // Always show the account chooser, so a second inbox can be picked, and consent, so Google returns a refresh token.
+            .init(name: "prompt", value: "select_account consent"),
         ]
+        if let loginHint { c.queryItems!.append(.init(name: "login_hint", value: loginHint)) }
         let callback = try await session.authenticate(using: c.url!, callbackURLScheme: scheme)
         guard let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "code" })?.value else {
@@ -87,9 +119,8 @@ enum GmailAuth {
             "redirect_uri": redirect,
             "grant_type": "authorization_code",
         ])
-        if let refresh = json["refresh_token"] as? String { Keychain.set(refresh, for: refreshKey) }
         guard let access = json["access_token"] as? String else { throw AuthError.tokenFailed("no access token") }
-        return access
+        return Tokens(access: access, refresh: json["refresh_token"] as? String)
     }
 
     private static func tokenRequest(_ form: [String: String]) async throws -> [String: Any] {

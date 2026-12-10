@@ -7,8 +7,11 @@ public struct EmailMessage: Hashable, Sendable {
     public let subject: String
     public let body: String
     public let date: LocalDate
+    /// RFC 822 Message-ID header; the same email delivered to two inboxes has the same one.
+    public let rfcMessageId: String?
 
-    public init(id: String, from: String, subject: String, body: String, date: LocalDate) {
+    public init(id: String, from: String, subject: String, body: String, date: LocalDate, rfcMessageId: String? = nil) {
+        self.rfcMessageId = rfcMessageId
         self.id = id
         self.from = from
         self.subject = subject
@@ -36,6 +39,7 @@ public struct GenericAlertParser: EmailTransactionParser {
         #"\b(debited|debit|spent|purchase|paid|payment|used|charged|withdrawn|withdrawal|transaction|receipt|order)\b"#,
         caseInsensitive: true)
     private static let creditWords = Rx(#"\b(credited|refund|refunded|reversal|reversed|deposit(ed)?)\b"#, caseInsensitive: true)
+    private static let atmRe = Rx(#"\bATM\b|cash withdrawal"#, caseInsensitive: true)
     private static let ignoreWords = Rx(
         #"\b(otp|one[- ]time password|statement is ready|declined|failed|unsuccessful|promo|offer)\b"#, caseInsensitive: true)
 
@@ -51,10 +55,12 @@ public struct GenericAlertParser: EmailTransactionParser {
         guard let m = Self.amountRe.find(text), let minor = AmountParser.toMinor(m.group(2) ?? ""), minor != 0 else { return nil }
         let currency = Self.normalizeCurrency(m.group(1) ?? "")
         let merchant = Self.merchantRe.find(text)?.group(1)?.trimmed().trimmingEnd(".") ?? Self.senderName(email.from)
+        let atm = !isCredit && Self.atmRe.contains(text) && text.range(of: "withdr", options: .caseInsensitive) != nil
         return ParsedTransaction(
             date: email.date,
             amount: Money(isCredit ? -minor : minor, currency),
-            merchant: MerchantNormalizer.clean(merchant),
+            merchant: atm ? "ATM withdrawal" : MerchantNormalizer.clean(merchant),
+            category: atm ? CashRules.cashWithdrawal : nil,
             source: .gmail,
             sourceName: Self.senderName(email.from),
             externalId: email.id,

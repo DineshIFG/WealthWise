@@ -9,6 +9,8 @@ struct HomeView: View {
     private var txs: [TxRecord]
     @Query(sort: [SortDescriptor(\CategoryRecord.sortOrder), SortDescriptor(\CategoryRecord.name)]) private var cats: [CategoryRecord]
     @Query private var budgetRecords: [BudgetRecord]
+    @State private var addingPayment = false
+    @State private var addingCash = false
 
     var body: some View {
         NavigationStack {
@@ -16,22 +18,54 @@ struct HomeView: View {
                 if txs.isEmpty { welcome } else { content }
             }
             .navigationTitle("WealthWise")
+            .sheet(isPresented: $addingPayment) { AddPaymentSheet(cats: cats) }
+            .sheet(isPresented: $addingCash) { AddCashSheet() }
         }
     }
 
     private var welcome: some View {
         VStack(spacing: 12) {
             Text("Welcome to WealthWise").font(.title2.bold())
-            Text("Connect Gmail or import a CSV to see your spending.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Get started") { state.tab = .settings }.buttonStyle(.borderedProminent)
+            Text("Connect your Gmail inboxes, import a CSV, or add a cash payment to see your spending.")
+                .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("Connect email") { state.tab = .settings }.buttonStyle(.borderedProminent)
+            Button("Add a cash payment") { addingPayment = true }
         }
         .padding(32)
+    }
+
+    /// Cash in hand: withdrawals and cash added, minus cash payments.
+    @ViewBuilder
+    private func cashWallet(_ balances: [String: Int64]?, cur: String, summary: MonthSummary) -> some View {
+        if let balances {
+            let main = balances[cur] ?? 0
+            VStack(alignment: .leading, spacing: 4) {
+                Text(money(main, cur)).font(.title3.bold()).foregroundStyle(main < 0 ? Palette.danger : .primary)
+                ForEach(balances.filter { $0.key != cur && $0.value != 0 }.sorted { $0.key < $1.key }, id: \.key) { entry in
+                    Text(money(entry.value, entry.key)).font(.subheadline)
+                }
+                Text("This month: \(money(summary.cashInMinor, cur)) in, \(money(summary.cashSpentMinor, cur)) spent in cash")
+                    .font(.caption).foregroundStyle(.secondary)
+                if main < 0 {
+                    Text("More cash spent than withdrawn. Add the cash you already had with Add cash.")
+                        .font(.caption).foregroundStyle(Palette.danger)
+                }
+            }
+        } else {
+            Text("Track cash: ATM withdrawals from your emails land here, and the cash payments you add come out of it.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        HStack {
+            Button("Add cash payment") { addingPayment = true }.buttonStyle(.borderedProminent)
+            Button("Add cash") { addingCash = true }.buttonStyle(.bordered)
+        }
     }
 
     private var content: some View {
         let cur = settings.currency
         let items = txs.map(\.spendItem)
-        let summary = Summaries.month(items, state.month)
+        let summary = Summaries.month(items, state.month, currency: cur)
+        let cash: [String: Int64]? = CashWallet.hasActivity(items) ? CashWallet.balances(items) : nil
         let budgets = Summaries.budgets(items, state.month,
                                         limits: Dictionary(budgetRecords.map { ($0.category, $0.limitMinor) }, uniquingKeysWith: { a, _ in a }),
                                         currency: cur)
@@ -57,6 +91,13 @@ struct HomeView: View {
                     }
                 }
                 .padding(.vertical, 4)
+                if !summary.otherCurrencies.isEmpty {
+                    Text("Also spent, not in totals: " + summary.otherCurrencies.map { money($0.minor, $0.name) }.joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section("Cash wallet") {
+                cashWallet(cash, cur: cur, summary: summary)
             }
             if !alerts.isEmpty {
                 Section("Budget alerts") {

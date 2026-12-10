@@ -34,6 +34,11 @@ class GmailClient(private val accessToken: String) {
         ids.take(max)
     }
 
+    /** The address of the inbox this token reads, e.g. "me@gmail.com". */
+    suspend fun profileEmail(): String = withContext(Dispatchers.IO) {
+        httpGet("$BASE/profile").getString("emailAddress").lowercase()
+    }
+
     suspend fun get(id: String): EmailMessage = withContext(Dispatchers.IO) {
         val json = httpGet("$BASE/messages/${enc(id)}?format=full")
         val payload = json.getJSONObject("payload")
@@ -53,6 +58,7 @@ class GmailClient(private val accessToken: String) {
             subject = header("Subject"),
             body = extractBody(payload),
             date = date,
+            rfcMessageId = header("Message-ID").ifEmpty { header("Message-Id") }.trim().lowercase().ifEmpty { null },
         )
     }
 
@@ -101,7 +107,25 @@ class GmailClient(private val accessToken: String) {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private companion object {
-        const val BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
+    companion object {
+        private const val BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
+
+        /** Removes WealthWise's access to this Google account (best effort; the user can also do it at myaccount.google.com). */
+        suspend fun revoke(accessToken: String): Boolean = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = URL("https://oauth2.googleapis.com/revoke").openConnection() as HttpURLConnection
+                try {
+                    conn.requestMethod = "POST"
+                    conn.doOutput = true
+                    conn.connectTimeout = 15_000
+                    conn.readTimeout = 15_000
+                    conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    conn.outputStream.use { it.write("token=${URLEncoder.encode(accessToken, "UTF-8")}".toByteArray()) }
+                    conn.responseCode in 200..299
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrDefault(false)
+        }
     }
 }

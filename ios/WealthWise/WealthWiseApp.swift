@@ -11,7 +11,10 @@ struct WealthWiseApp: App {
 
     // One container for the UI and the background refresh.
     // swiftlint:disable:next force_try
-    static let container = try! ModelContainer(for: TxRecord.self, CategoryRecord.self, BudgetRecord.self, MerchantRule.self)
+    // New properties all have defaults, so SwiftData migrates stores from older versions by itself;
+    // Store.runMigrations then fixes up the data.
+    static let container = try! ModelContainer(for: TxRecord.self, CategoryRecord.self, BudgetRecord.self, MerchantRule.self,
+                                               EmailAccountRecord.self)
 
     var body: some Scene {
         WindowGroup {
@@ -34,7 +37,7 @@ struct WealthWiseApp: App {
         }
     }
 
-    /// Sync when the app is opened, if Gmail is connected and the last sync is over 15 minutes old.
+    /// Sync the connected inboxes when the app is opened, if their last sync is over 15 minutes old.
     @MainActor
     private func autoSync() async {
         guard !state.syncing else { return }
@@ -84,6 +87,10 @@ struct ContentView: View {
             SummaryView().tabItem { Label("Summary", systemImage: "chart.pie") }.tag(AppState.Tab.summary)
             SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(AppState.Tab.settings)
         }
-        .onAppear { Store(context: context).ensureSeeded() }
+        .onAppear {
+            let store = Store(context: context)
+            store.ensureSeeded()
+            store.runMigrations(settings: AppSettings.shared)
+        }
     }
 }

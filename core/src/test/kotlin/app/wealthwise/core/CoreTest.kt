@@ -102,7 +102,7 @@ class SummariesTest {
     }
 
     @Test fun budgetLevels() {
-        val b = Summaries.budgets(items, dec, mapOf("Groceries" to 90000L, "Dining" to 10000L), "LKR")
+        val b = Summaries.budgets(items, dec, mapOf("Groceries" to 90000L, "Dining" to 10000L), "AED")
         assertEquals(BudgetStatus.Level.OVER, b.first { it.category == "Dining" }.level)
         assertEquals(BudgetStatus.Level.WARNING, b.first { it.category == "Groceries" }.level)
     }

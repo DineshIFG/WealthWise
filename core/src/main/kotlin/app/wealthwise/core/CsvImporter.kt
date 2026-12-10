@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException
  *
  * Expected header (extra columns are ignored, order does not matter):
  * date,amount,currency,merchant,category,source,message_id,description
+ * Optional: kind (SPEND / CASH_IN), wallet (BANK / CASH), email_account.
  */
 object CsvImporter {
 
@@ -26,6 +27,9 @@ object CsvImporter {
         "source" to listOf("source", "bank", "sender", "account"),
         "message_id" to listOf("message_id", "gmail_id", "gmail_message_id", "id"),
         "description" to listOf("description", "subject", "notes", "memo"),
+        "kind" to listOf("kind", "type"),
+        "wallet" to listOf("wallet", "paid_with"),
+        "email_account" to listOf("email_account", "account_email", "synced_from"),
     )
 
     private val dateFormats = listOf(
@@ -58,13 +62,16 @@ object CsvImporter {
             }
             out += ParsedTransaction(
                 date = date,
-                amount = Money(amount, col("currency")?.uppercase() ?: defaultCurrency),
+                amount = Money(amount, col("currency")?.let(Currencies::normalize) ?: defaultCurrency),
                 merchant = col("merchant") ?: col("description") ?: "Unknown",
                 category = col("category"),
                 source = Source.CSV,
                 sourceName = col("source"),
                 externalId = col("message_id"),
                 description = col("description"),
+                kind = TxKind.parse(col("kind")),
+                wallet = Wallet.parse(col("wallet")) ?: Wallet.BANK,
+                account = col("email_account"),
             )
         }
         return Result(out, errors)
