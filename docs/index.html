@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WealthWise: a private budget tracker that reads your bank alerts</title>
+<meta name="description" content="WealthWise is a personal budget app for Android and iPhone. It reads bank alert and receipt emails from Gmail on your phone, sorts spending into categories and tracks monthly budgets. Your email never leaves your device.">
+<link rel="icon" href="assets/icon.png">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site"><div class="wrap"><a href="./"><img src="assets/icon.png" alt="WealthWise logo"></a><a href="./"><strong>WealthWise</strong></a><nav><a href="./">Home</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav></div></header>
+<main class="wrap">
+  <section class="hero">
+    <img src="assets/icon.png" alt="WealthWise app icon">
+    <div>
+      <h1>WealthWise</h1>
+      <p>A personal budget tracker for Android and iPhone. WealthWise finds the bank alerts and receipts in your Gmail, turns them into a list of transactions, sorts them into categories, and shows how your monthly spending compares with your budgets.</p>
+      <p class="muted">Everything happens on your phone. WealthWise has no server, so your email is never uploaded anywhere.</p>
+    </div>
+  </section>
+
+  <h2>What the app does</h2>
+  <div class="grid">
+    <div class="card"><h3>Automatic spending import</h3><p>Connect one or more Gmail inboxes with read-only access. The app searches for card alerts, bank transaction emails and receipts, and reads the date, amount, currency and merchant.</p></div>
+    <div class="card"><h3>Categories and budgets</h3><p>Transactions are sorted into categories such as groceries, transport and remittances. Set a monthly limit per category and get a warning at 80% and 100%.</p></div>
+    <div class="card"><h3>Cash wallet and manual entries</h3><p>Add cash or card payments by hand. ATM withdrawals move money into a cash wallet instead of being counted twice.</p></div>
+    <div class="card"><h3>Monthly summaries</h3><p>See the last six months of spending, category totals and your top merchants, in the currency you choose.</p></div>
+  </div>
+
+  <h2>How WealthWise uses your Google data</h2>
+  <div class="callout">
+    <p><strong>WealthWise asks Google for one permission: read-only access to Gmail</strong> (<code>https://www.googleapis.com/auth/gmail.readonly</code>). It uses it only to find and read transaction emails, such as bank alerts and receipts, so it can show your spending inside the app.</p>
+    <ul>
+      <li>Emails are downloaded straight from Google to your phone and processed there. They are never sent to the developer or to any other server.</li>
+      <li>The app keeps only the transaction details it extracts (date, amount, currency, merchant, category and a short description). It does not keep copies of your emails.</li>
+      <li>WealthWise cannot send, delete, or change any email.</li>
+      <li>There are no ads, no analytics and no selling of data. No person reads your email.</li>
+      <li>You can disconnect an inbox in the app at any time, which also revokes the app's access, and delete the imported data.</li>
+    </ul>
+    <p>WealthWise's use and transfer of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+  </div>
+  <p>Read the full <a href="privacy.html">Privacy Policy</a> and <a href="terms.html">Terms of Service</a>.</p>
+
+  <h2>Getting started</h2>
+  <ol>
+    <li>Install WealthWise on your Android phone or iPhone.</li>
+    <li>Open <strong>Settings → Connect Gmail</strong>, choose your Google account and allow read-only access.</li>
+    <li>Your recent transactions appear on the Home screen. Set budgets on the Budgets screen.</li>
+  </ol>
+
+  <h2>Support</h2>
+  <p>Questions or problems? Email <a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a>.</p>
+</main>
+<footer><div class="wrap">© 2026 WealthWise · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · Contact: <a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a></div></footer>
+</body>
+</html>
