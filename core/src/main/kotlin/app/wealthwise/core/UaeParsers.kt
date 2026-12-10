@@ -17,9 +17,12 @@ private fun firstAed(text: String, after: Regex? = null): Long? {
 /**
  * Emirates NBD emails (alert@, ATMBanking@, OnlineBanking@, CardPayment@).
  *
- * - CardPayment@ bill payments are ignored: they pay off card purchases already counted.
+ * - Credit card bill payments arrive as three emails (alert@ debit, OnlineBanking@ "Credit card payment",
+ *   CardPayment@ "Thank you for your Credit Card bill payment"). Only the CardPayment@ one is kept, because it
+ *   also comes when the bill is paid from elsewhere. It is stored as [TxKind.TRANSFER] in
+ *   [Categorizer.CARD_PAYMENT]: listed, but left out of spending totals, so card purchases are not counted twice.
  * - OnlineBanking@ "Local Bank Transfer" / "DirectRemit" emails repeat alert@ debits, so they are ignored.
- * - Credit card payments to bills (e.g. du) from OnlineBanking@ are kept.
+ * - Payments made with the credit card (e.g. du) from OnlineBanking@ are kept as spending.
  */
 class EmiratesNbdParser : EmailTransactionParser {
     override fun matches(email: EmailMessage) = email.from.lowercase().contains("emiratesnbd.com")
@@ -29,7 +32,7 @@ class EmiratesNbdParser : EmailTransactionParser {
         val text = "${email.subject}\n${email.body}"
         val lower = text.lowercase()
         return when {
-            from.contains("cardpayment@") -> null
+            from.contains("cardpayment@") -> parseCardBillPayment(email, text)
             from.contains("statement@") -> null
             from.contains("alert@") -> parseAlert(email, text, lower)
             from.contains("atmbanking@") -> parseAtm(email, text)
@@ -39,7 +42,7 @@ class EmiratesNbdParser : EmailTransactionParser {
     }
 
     private fun parseAlert(email: EmailMessage, text: String, lower: String): ParsedTransaction? {
-        if (lower.contains("towards payment of your credit card")) return null // card bill payment
+        if (lower.contains("towards payment of your credit card")) return null // card bill payment: CardPayment@ email is kept
         val amount = firstAed(text) ?: return null
         val credited = lower.contains("has been credited")
         val (merchant, category) = when {
@@ -51,6 +54,19 @@ class EmiratesNbdParser : EmailTransactionParser {
             else -> return null
         }
         return tx(email, if (credited) -amount else amount, merchant, category, "Emirates NBD alert")
+    }
+
+    private val cardPaymentRe = Regex(
+        """(?i)Payment of\s*\*?\s*AED\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\*?\s+towards your Credit Card ending\s*\*?\s*(\d{4})\*?(?:\s+on\s*\*?\s*(\d{2})/(\d{2})/(\d{4}))?""",
+    )
+
+    private fun parseCardBillPayment(email: EmailMessage, text: String): ParsedTransaction? {
+        val m = cardPaymentRe.find(text) ?: return null
+        val amount = AmountParser.toMinor(m.groupValues[1]) ?: return null
+        val (d, mo, y) = Triple(m.groupValues[3], m.groupValues[4], m.groupValues[5])
+        val date = if (y.isNotEmpty()) runCatching { LocalDate.of(y.toInt(), mo.toInt(), d.toInt()) }.getOrNull() else null
+        return tx(email, amount, "Credit card ${m.groupValues[2]} bill", Categorizer.CARD_PAYMENT, "Emirates NBD card payment")
+            .copy(date = date ?: email.date, kind = TxKind.TRANSFER)
     }
 
     private val machineRe = Regex("""(?i)Machine location:\s*\*?([^\n*]+)""")

@@ -37,6 +37,11 @@ class Settings(context: Context) {
         _currency.value = c
     }
 
+    /** Parser version used by the last sync of an inbox; see EmailParsers.PARSER_VERSION. */
+    fun parserVersion(email: String): Int = prefs.getInt("$KEY_PARSER_VERSION:$email", 1)
+
+    fun setParserVersion(email: String, version: Int) = prefs.edit().putInt("$KEY_PARSER_VERSION:$email", version).apply()
+
     fun setTreatAtmAsCash(value: Boolean) {
         prefs.edit().putBoolean(KEY_ATM_AS_CASH, value).apply()
         _treatAtmAsCash.value = value
@@ -45,6 +50,7 @@ class Settings(context: Context) {
     private companion object {
         const val KEY_CURRENCY = "currency"
         const val KEY_LAST_SYNC = "last_gmail_sync"
+        const val KEY_PARSER_VERSION = "parser_version"
         const val KEY_ATM_AS_CASH = "treat_atm_as_cash"
         const val KEY_LEGACY_MIGRATED = "legacy_gmail_migrated"
     }

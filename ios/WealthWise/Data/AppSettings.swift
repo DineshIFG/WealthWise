@@ -30,6 +30,11 @@ final class AppSettings: ObservableObject {
         googleClientId = defaults.string(forKey: "googleClientId") ?? fromPlist
     }
 
+    /// Parser version used by the last sync of an inbox; see EmailParsers.parserVersion.
+    func parserVersion(_ email: String) -> Int { defaults.object(forKey: "parserVersion:\(email)") as? Int ?? 1 }
+
+    func setParserVersion(_ email: String, _ version: Int) { defaults.set(version, forKey: "parserVersion:\(email)") }
+
     func setCurrency(_ code: String) {
         if let c = Currencies.normalize(code) { currency = c }
     }

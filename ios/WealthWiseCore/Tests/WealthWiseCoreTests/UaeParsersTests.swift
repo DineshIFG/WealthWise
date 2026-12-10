@@ -22,11 +22,37 @@ final class UaeParsersTests: XCTestCase {
         XCTAssertEqual(t.category, Categorizer.income)
     }
 
-    func testEnbdCardBillPaymentSkipped() {
-        XCTAssertNil(EmailParsers.parse(email("alert@emiratesnbd.com", "Emirates NBD Transaction advice",
-            "AED 843.62 has been deducted from your account towards payment of your Credit Card ending 2753.")))
-        XCTAssertNil(EmailParsers.parse(email("CardPayment@emiratesnbd.com", "Thank you for your Credit Card bill payment",
-            "Payment of AED 843.62 towards your Credit Card ending 2753 on 02/11/2026")))
+    func testEnbdCardBillPaymentIsListedButNotSpending() throws {
+        // Anonymised sample of the CardPayment@ receipt (HTML converted to text, with * bold markers).
+        let t = try XCTUnwrap(EmailParsers.parse(email("Emirates NBD <CardPayment@emiratesnbd.com>", "Thank you for your Credit Card bill payment",
+            "Your Credit Card payment\n| *Dear CUSTOMER,* Payment of *AED 1,250.50* towards your Credit Card ending *1234* on *05/12/2026* was received through Online Banking. |\n| *Your available limit is* | *AED 9,999.00* |")))
+        XCTAssertEqual(t.amount.minor, 125_050)
+        XCTAssertEqual(t.category, Categorizer.cardPayment)
+        XCTAssertEqual(t.date, LocalDate(2026, 12, 5))
+        XCTAssertEqual(t.merchant, "Credit card 1234 bill")
+        XCTAssertEqual(t.kind, .transfer)
+    }
+
+    func testEnbdCardBillPaymentDuplicatesSkipped() {
+        // The same payment also comes as an alert@ debit and an OnlineBanking@ confirmation: only CardPayment@ is kept.
+        XCTAssertNil(EmailParsers.parse(email("alert@emiratesnbd.com", "Emirates NBD Transaction advice for account ending with 0000",
+            "AED 1,250.50 has been deducted from your account 101XXX00XXX01 towards payment of your Credit Card ending 1234.")))
+        XCTAssertNil(EmailParsers.parse(email("OnlineBanking@emiratesnbd.com", "Credit card payment",
+            "Please see details of your credit card payment below. *Payment from: *Current account ending with 0000 * Credit card: * 400000******1234 * Amount: * AED 1,250.50 * Status: * Success")))
+    }
+
+    func testCardBillPaymentNotDoubleCounted() {
+        let nov = YearMonth(2026, 11)
+        let items = [
+            SpendItem(month: nov, category: "Mobile & internet", merchant: "du", amountMinor: 2000),
+            SpendItem(month: nov, category: "Raffles & draws", merchant: "Dream Dubai", amountMinor: 9200),
+            SpendItem(month: nov, category: Categorizer.cardPayment, merchant: "Credit card 1234 bill", amountMinor: 11200, kind: .transfer),
+        ]
+        let s = Summaries.month(items, nov)
+        XCTAssertEqual(s.totalMinor, 11200)
+        XCTAssertEqual(s.byCategory.map(\.name), ["Raffles & draws", "Mobile & internet"])
+        XCTAssertFalse(s.topMerchants.contains { $0.name == "Credit card 1234 bill" })
+        XCTAssertEqual(s.incomeMinor, 0)
     }
 
     func testEnbdDuplicateTransferSkipped() {

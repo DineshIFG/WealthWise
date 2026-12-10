@@ -10,8 +10,10 @@ public enum Source: String, Codable, Sendable {
 /// - `spend`: normal spending (positive) or income / refund (negative).
 /// - `cashIn`: money moved into the cash wallet, e.g. an ATM withdrawal. It is not spending:
 ///   the cash payments made later from the wallet are the spending, so it is never counted twice.
+/// - `transfer`: money moved between your own accounts, e.g. paying the credit card bill. It is listed but
+///   not spending: the card purchases it pays for are already counted.
 public enum TxKind: String, Codable, Sendable, CaseIterable {
-    case spend = "SPEND", cashIn = "CASH_IN"
+    case spend = "SPEND", cashIn = "CASH_IN", transfer = "TRANSFER"
 
     public static func parse(_ raw: String?) -> TxKind? {
         guard let r = raw?.trimmingCharacters(in: .whitespaces).uppercased() else { return nil }

@@ -5,9 +5,11 @@ public struct Categorizer: Sendable {
     public static let other = "Other"
     public static let income = "Income"
     public static let remittance = "Remittance to Sri Lanka"
+    /// Paying off the credit card bill. Stored as `.transfer`, so it is listed but not spending.
+    public static let cardPayment = "Credit card payment"
 
     public static let defaultCategories: [String] = [
-        Categorizer.remittance, "Transfers", "Raffles & draws", "Cash withdrawal", "Mobile & internet", "Groceries", "Dining", "Transport", "Fuel", "Shopping", "Bills & Utilities", "Health", "Entertainment", "Subscriptions", "Travel", "Education", Categorizer.income, Categorizer.other,
+        Categorizer.remittance, "Transfers", "Raffles & draws", "Cash withdrawal", "Mobile & internet", "Groceries", "Dining", "Transport", "Fuel", "Shopping", "Bills & Utilities", "Health", "Entertainment", "Subscriptions", "Travel", "Education", Categorizer.cardPayment, Categorizer.income, Categorizer.other,
     ]
 
     public static let defaultKeywords: [(String, [String])] = [

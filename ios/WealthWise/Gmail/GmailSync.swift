@@ -13,8 +13,10 @@ struct GmailSync {
     func run(account: EmailAccountRecord, accessToken: String, onProgress: (String) -> Void) async throws -> Result {
         let client = GmailClient(accessToken: accessToken)
         let email = account.email
-        // First sync looks back 6 months; later syncs overlap by 2 days to catch late emails.
-        let since: LocalDate = account.lastSync.map { LocalDate.from($0).plusDays(-2) } ?? LocalDate.today().minusMonths(6)
+        // First sync (or the first after the parsers learned new emails) looks back 6 months;
+        // later syncs overlap by 2 days to catch late emails.
+        let rescan = settings.parserVersion(email) < EmailParsers.parserVersion
+        let since: LocalDate = (rescan ? nil : account.lastSync.map { LocalDate.from($0).plusDays(-2) }) ?? LocalDate.today().minusMonths(6)
         let after = String(format: "%04d/%02d/%02d", since.year, since.month, since.day)
         let query = "\(EmailParsers.gmailQuery) after:\(after)"
 
@@ -39,6 +41,7 @@ struct GmailSync {
         account.lastSync = Date()
         account.needsSignIn = false
         try? store.context.save()
+        settings.setParserVersion(email, EmailParsers.parserVersion)
         return Result(scanned: ids.count, added: r.added, skipped: skipped + r.duplicates)
     }
 }

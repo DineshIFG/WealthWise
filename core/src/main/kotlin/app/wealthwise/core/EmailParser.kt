@@ -80,6 +80,12 @@ object EmailParsers {
     fun parse(email: EmailMessage): ParsedTransaction? =
         all.firstOrNull { it.matches(email) }?.parse(email)
 
+    /**
+     * Bump when parsers learn to read emails they used to skip. The apps then look back 6 months
+     * again on the next sync, so older emails are read with the new rules (duplicates are ignored).
+     */
+    const val PARSER_VERSION = 2
+
     /** Gmail search query for likely transaction emails. */
     const val GMAIL_QUERY =
         "(from:emiratesnbd.com OR from:dreamdubai.com OR debited OR \"transaction alert\" OR receipt OR \"order confirmation\") -from:statement@emiratesnbd.com -otp -category:promotions"
