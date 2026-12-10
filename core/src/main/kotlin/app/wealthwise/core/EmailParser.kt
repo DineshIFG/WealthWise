@@ -9,6 +9,8 @@ data class EmailMessage(
     val subject: String,
     val body: String,
     val date: LocalDate,
+    /** RFC 822 Message-ID header; the same email delivered to two inboxes has the same one. */
+    val rfcMessageId: String? = null,
 )
 
 /** One parser per bank or receipt sender. Return null when the email is not a transaction. */
@@ -31,6 +33,7 @@ class GenericAlertParser : EmailTransactionParser {
     )
     private val spendWords = Regex("""(?i)\b(debited|debit|spent|purchase|paid|payment|used|charged|withdrawn|withdrawal|transaction|receipt|order)\b""")
     private val creditWords = Regex("""(?i)\b(credited|refund|refunded|reversal|reversed|deposit(ed)?)\b""")
+    private val atmRe = Regex("""(?i)\bATM\b|cash withdrawal""")
     private val ignoreWords = Regex("""(?i)\b(otp|one[- ]time password|statement is ready|declined|failed|unsuccessful|promo|offer)\b""")
 
     override fun matches(email: EmailMessage) = true
@@ -46,10 +49,12 @@ class GenericAlertParser : EmailTransactionParser {
         val currency = normalizeCurrency(m.groupValues[1])
         val merchant = merchantRe.find(text)?.groupValues?.get(1)?.trim()?.trimEnd('.')
             ?: senderName(email.from)
+        val atm = !isCredit && atmRe.containsMatchIn(text) && text.contains("withdr", ignoreCase = true)
         return ParsedTransaction(
             date = email.date,
             amount = Money(if (isCredit) -minor else minor, currency),
-            merchant = MerchantNormalizer.clean(merchant),
+            merchant = if (atm) "ATM withdrawal" else MerchantNormalizer.clean(merchant),
+            category = if (atm) CashRules.CASH_WITHDRAWAL else null,
             source = Source.GMAIL,
             sourceName = senderName(email.from),
             externalId = email.id,

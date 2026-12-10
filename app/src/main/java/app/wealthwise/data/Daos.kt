@@ -35,6 +35,51 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET category = :to WHERE category = :from")
     suspend fun renameCategory(from: String, to: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE fingerprint = :fingerprint)")
+    suspend fun existsFingerprint(fingerprint: String): Boolean
+
+    /** Sets SPEND / CASH_IN on all bank ATM withdrawals (when the setting changes). */
+    @Query("UPDATE transactions SET kind = :kind WHERE category = :category AND amountMinor > 0 AND wallet = 'BANK'")
+    suspend fun setWithdrawalKind(kind: String, category: String)
+
+    /** Gives synced rows from before multiple accounts their inbox. */
+    @Query("UPDATE transactions SET accountEmail = :email WHERE source = 'GMAIL' AND accountEmail IS NULL")
+    suspend fun assignUnownedGmail(email: String)
+
+    @Query("DELETE FROM transactions WHERE accountEmail = :email")
+    suspend fun deleteForAccount(email: String): Int
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE currency = :currency")
+    suspend fun countInCurrency(currency: String): Int
+
+    /** Changes the currency label only (no conversion), for when the wrong currency was set. */
+    @Query("UPDATE transactions SET currency = :to WHERE currency = :from")
+    suspend fun relabelCurrency(from: String, to: String)
+}
+
+@Dao
+interface EmailAccountDao {
+    @Query("SELECT * FROM email_accounts ORDER BY addedAt")
+    fun all(): Flow<List<EmailAccountEntity>>
+
+    @Query("SELECT * FROM email_accounts ORDER BY addedAt")
+    suspend fun list(): List<EmailAccountEntity>
+
+    @Query("SELECT * FROM email_accounts WHERE email = :email")
+    suspend fun get(email: String): EmailAccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(a: EmailAccountEntity)
+
+    @Query("UPDATE email_accounts SET lastSyncMillis = :millis, needsSignIn = 0 WHERE email = :email")
+    suspend fun markSynced(email: String, millis: Long)
+
+    @Query("UPDATE email_accounts SET needsSignIn = :value WHERE email = :email")
+    suspend fun setNeedsSignIn(email: String, value: Boolean)
+
+    @Query("DELETE FROM email_accounts WHERE email = :email")
+    suspend fun delete(email: String)
 }
 
 @Dao

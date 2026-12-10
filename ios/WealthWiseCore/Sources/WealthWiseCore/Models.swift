@@ -5,6 +5,71 @@ public enum Source: String, Codable, Sendable {
     case gmail = "GMAIL", csv = "CSV", manual = "MANUAL"
 }
 
+/// What a transaction does to the user's money.
+///
+/// - `spend`: normal spending (positive) or income / refund (negative).
+/// - `cashIn`: money moved into the cash wallet, e.g. an ATM withdrawal. It is not spending:
+///   the cash payments made later from the wallet are the spending, so it is never counted twice.
+/// - `transfer`: money moved between your own accounts, e.g. paying the credit card bill. It is listed but
+///   not spending: the card purchases it pays for are already counted.
+public enum TxKind: String, Codable, Sendable, CaseIterable {
+    case spend = "SPEND", cashIn = "CASH_IN", transfer = "TRANSFER"
+
+    public static func parse(_ raw: String?) -> TxKind? {
+        guard let r = raw?.trimmingCharacters(in: .whitespaces).uppercased() else { return nil }
+        return TxKind(rawValue: r)
+    }
+}
+
+/// Which wallet paid: the bank (card / account, from email alerts) or cash in hand.
+public enum Wallet: String, Codable, Sendable, CaseIterable {
+    case bank = "BANK", cash = "CASH"
+
+    public static func parse(_ raw: String?) -> Wallet? {
+        guard let r = raw?.trimmingCharacters(in: .whitespaces).uppercased() else { return nil }
+        return Wallet(rawValue: r)
+    }
+}
+
+/// Currencies the user can pick in Settings. Amounts are stored with 2 decimals for all of them.
+public enum Currencies {
+    public struct Info: Hashable, Sendable, Identifiable {
+        public let code: String
+        public let name: String
+        public let decimals: Int
+        public var id: String { code }
+
+        public init(_ code: String, _ name: String, _ decimals: Int = 2) {
+            self.code = code
+            self.name = name
+            self.decimals = decimals
+        }
+    }
+
+    public static let all: [Info] = [
+        Info("AED", "UAE dirham"), Info("LKR", "Sri Lankan rupee"), Info("USD", "US dollar"), Info("EUR", "Euro"),
+        Info("GBP", "British pound"), Info("INR", "Indian rupee"), Info("SAR", "Saudi riyal"), Info("QAR", "Qatari riyal"),
+        Info("OMR", "Omani rial"), Info("KWD", "Kuwaiti dinar"), Info("BHD", "Bahraini dinar"), Info("PKR", "Pakistani rupee"),
+        Info("BDT", "Bangladeshi taka"), Info("NPR", "Nepalese rupee"), Info("MVR", "Maldivian rufiyaa"),
+        Info("PHP", "Philippine peso"), Info("SGD", "Singapore dollar"), Info("MYR", "Malaysian ringgit"),
+        Info("THB", "Thai baht"), Info("CNY", "Chinese yuan"), Info("JPY", "Japanese yen", 0),
+        Info("KRW", "South Korean won", 0), Info("AUD", "Australian dollar"), Info("NZD", "New Zealand dollar"),
+        Info("CAD", "Canadian dollar"), Info("CHF", "Swiss franc"), Info("ZAR", "South African rand"),
+        Info("EGP", "Egyptian pound"),
+    ]
+
+    public static func info(_ code: String) -> Info? { all.first { $0.code == code.uppercased() } }
+
+    /// Decimals to show: 0 for currencies like JPY, otherwise 2. Unknown codes use 2.
+    public static func decimals(_ code: String) -> Int { info(code)?.decimals ?? 2 }
+
+    /// A 3-letter ISO code, or nil.
+    public static func normalize(_ raw: String) -> String? {
+        let c = raw.trimmingCharacters(in: .whitespaces).uppercased()
+        return c.count == 3 && c.allSatisfy({ $0.isASCII && $0.isUppercase && $0.isLetter }) ? c : nil
+    }
+}
+
 /// A calendar day with no time zone, like Java's LocalDate.
 public struct LocalDate: Hashable, Comparable, Codable, Sendable, CustomStringConvertible {
     public let year: Int
@@ -125,9 +190,11 @@ public struct Money: Hashable, Sendable {
     /// "AED 1,234.50"
     public func format() -> String { Money.format(minor, currency) }
 
+    /// "AED 1,234.50", "JPY 1,235", "-LKR 20.00". Shows the currency's usual number of decimals.
     public static func format(_ minor: Int64, _ currency: String) -> String {
         let sign = minor < 0 ? "-" : ""
         let abs = minor.magnitude
+        if Currencies.decimals(currency) == 0 { return "\(sign)\(currency) \(grouped((abs + 50) / 100))" }
         return "\(sign)\(currency) \(grouped(abs / 100)).\(String(format: "%02d", Int(abs % 100)))"
     }
 
@@ -153,11 +220,23 @@ public struct ParsedTransaction: Hashable, Sendable {
     public var sourceName: String?
     public var externalId: String?
     public var description: String?
+    /// nil lets the app decide (an ATM withdrawal becomes `.cashIn` when that setting is on).
+    public var kind: TxKind?
+    public var wallet: Wallet
+    /// The connected email account the transaction was synced from.
+    public var account: String?
+    /// RFC 822 Message-ID, so the same alert sent to two connected inboxes is stored once.
+    public var fingerprint: String?
 
     public init(
         date: LocalDate, amount: Money, merchant: String, category: String? = nil, source: Source,
-        sourceName: String? = nil, externalId: String? = nil, description: String? = nil
+        sourceName: String? = nil, externalId: String? = nil, description: String? = nil,
+        kind: TxKind? = nil, wallet: Wallet = .bank, account: String? = nil, fingerprint: String? = nil
     ) {
+        self.kind = kind
+        self.wallet = wallet
+        self.account = account
+        self.fingerprint = fingerprint
         self.date = date
         self.amount = amount
         self.merchant = merchant

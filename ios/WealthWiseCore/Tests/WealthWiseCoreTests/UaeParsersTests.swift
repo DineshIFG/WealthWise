@@ -30,7 +30,7 @@ final class UaeParsersTests: XCTestCase {
         XCTAssertEqual(t.category, Categorizer.cardPayment)
         XCTAssertEqual(t.date, LocalDate(2026, 12, 5))
         XCTAssertEqual(t.merchant, "Credit card 1234 bill")
-        XCTAssertFalse(Categorizer.countsAsSpending(t.category!))
+        XCTAssertEqual(t.kind, .transfer)
     }
 
     func testEnbdCardBillPaymentDuplicatesSkipped() {
@@ -46,7 +46,7 @@ final class UaeParsersTests: XCTestCase {
         let items = [
             SpendItem(month: nov, category: "Mobile & internet", merchant: "du", amountMinor: 2000),
             SpendItem(month: nov, category: "Raffles & draws", merchant: "Dream Dubai", amountMinor: 9200),
-            SpendItem(month: nov, category: Categorizer.cardPayment, merchant: "Credit card 1234 bill", amountMinor: 11200),
+            SpendItem(month: nov, category: Categorizer.cardPayment, merchant: "Credit card 1234 bill", amountMinor: 11200, kind: .transfer),
         ]
         let s = Summaries.month(items, nov)
         XCTAssertEqual(s.totalMinor, 11200)

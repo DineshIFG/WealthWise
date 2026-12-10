@@ -19,8 +19,8 @@ private fun firstAed(text: String, after: Regex? = null): Long? {
  *
  * - Credit card bill payments arrive as three emails (alert@ debit, OnlineBanking@ "Credit card payment",
  *   CardPayment@ "Thank you for your Credit Card bill payment"). Only the CardPayment@ one is kept, because it
- *   also comes when the bill is paid from elsewhere. It gets [Categorizer.CARD_PAYMENT], which is listed but left
- *   out of spending totals, so card purchases are not counted twice.
+ *   also comes when the bill is paid from elsewhere. It is stored as [TxKind.TRANSFER] in
+ *   [Categorizer.CARD_PAYMENT]: listed, but left out of spending totals, so card purchases are not counted twice.
  * - OnlineBanking@ "Local Bank Transfer" / "DirectRemit" emails repeat alert@ debits, so they are ignored.
  * - Payments made with the credit card (e.g. du) from OnlineBanking@ are kept as spending.
  */
@@ -66,7 +66,7 @@ class EmiratesNbdParser : EmailTransactionParser {
         val (d, mo, y) = Triple(m.groupValues[3], m.groupValues[4], m.groupValues[5])
         val date = if (y.isNotEmpty()) runCatching { LocalDate.of(y.toInt(), mo.toInt(), d.toInt()) }.getOrNull() else null
         return tx(email, amount, "Credit card ${m.groupValues[2]} bill", Categorizer.CARD_PAYMENT, "Emirates NBD card payment")
-            .copy(date = date ?: email.date)
+            .copy(date = date ?: email.date, kind = TxKind.TRANSFER)
     }
 
     private val machineRe = Regex("""(?i)Machine location:\s*\*?([^\n*]+)""")

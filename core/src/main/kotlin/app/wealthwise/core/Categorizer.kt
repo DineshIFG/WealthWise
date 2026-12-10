@@ -20,16 +20,8 @@ class Categorizer(private val userRules: Map<String, String> = emptyMap()) {
         const val INCOME = "Income"
         const val REMITTANCE = "Remittance to Sri Lanka"
 
-        /**
-         * Paying off the credit card bill. Shown in the list, but never counted as spending,
-         * because the card purchases it pays for are already counted.
-         */
+        /** Paying off the credit card bill. Stored as [TxKind.TRANSFER], so it is listed but not spending. */
         const val CARD_PAYMENT = "Credit card payment"
-
-        /** Categories that move money between your own accounts and are left out of spending totals. */
-        val NON_SPENDING: Set<String> = setOf(CARD_PAYMENT)
-
-        fun countsAsSpending(category: String): Boolean = category !in NON_SPENDING
 
         val DEFAULT_CATEGORIES = listOf(
             REMITTANCE, "Transfers", "Raffles & draws", "Cash withdrawal", "Mobile & internet",

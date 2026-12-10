@@ -32,7 +32,7 @@ class UaeParsersTest {
         assertEquals(Categorizer.CARD_PAYMENT, t.category)
         assertEquals(LocalDate.of(2026, 12, 5), t.date)
         assertEquals("Credit card 1234 bill", t.merchant)
-        assertEquals(false, Categorizer.countsAsSpending(t.category!!))
+        assertEquals(TxKind.TRANSFER, t.kind)
     }
 
     @Test fun enbdCardBillPaymentDuplicatesSkipped() {
@@ -48,7 +48,7 @@ class UaeParsersTest {
         val items = listOf(
             SpendItem(nov, "Mobile & internet", "du", 2000),
             SpendItem(nov, "Raffles & draws", "Dream Dubai", 9200),
-            SpendItem(nov, Categorizer.CARD_PAYMENT, "Credit card 1234 bill", 11200),
+            SpendItem(nov, Categorizer.CARD_PAYMENT, "Credit card 1234 bill", 11200, kind = TxKind.TRANSFER),
         )
         val s = Summaries.month(items, nov)
         assertEquals(11200L, s.totalMinor)

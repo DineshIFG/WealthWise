@@ -7,7 +7,7 @@ struct GmailClient {
     private static let base = "https://gmail.googleapis.com/gmail/v1/users/me"
 
     struct AuthExpired: LocalizedError {
-        var errorDescription: String? { "Gmail sign-in expired. Tap Connect Gmail again." }
+        var errorDescription: String? { "Gmail sign-in expired. Tap Reconnect in Settings." }
     }
 
     struct ApiError: LocalizedError {
@@ -32,6 +32,13 @@ struct GmailClient {
         return Array(ids.prefix(max))
     }
 
+    /// The address of the inbox this token reads, e.g. "me@gmail.com".
+    func profileEmail() async throws -> String {
+        let json = try await get(URL(string: "\(Self.base)/profile")!)
+        guard let email = json["emailAddress"] as? String else { throw ApiError(message: "Gmail did not return the address") }
+        return email.lowercased()
+    }
+
     func message(_ id: String) async throws -> EmailMessage {
         let enc = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
         let json = try await get(URL(string: "\(Self.base)/messages/\(enc)?format=full")!)
@@ -46,7 +53,8 @@ struct GmailClient {
             from: header("From"),
             subject: header("Subject"),
             body: Self.extractBody(payload),
-            date: LocalDate.from(Date(timeIntervalSince1970: millis / 1000))
+            date: LocalDate.from(Date(timeIntervalSince1970: millis / 1000)),
+            rfcMessageId: header("Message-ID").trimmingCharacters(in: .whitespaces).lowercased().nilIfBlank
         )
     }
 
@@ -95,4 +103,8 @@ struct GmailClient {
         }
         return (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
     }
+}
+
+private extension String {
+    var nilIfBlank: String? { isEmpty ? nil : self }
 }

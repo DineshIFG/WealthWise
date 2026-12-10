@@ -15,11 +15,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -40,14 +44,30 @@ fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpe
     val cats by vm.categories.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val cur by vm.currency.collectAsStateWithLifecycle()
+    val cash by vm.cashBalances.collectAsStateWithLifecycle()
+    val atmAsCash by vm.treatAtmAsCash.collectAsStateWithLifecycle()
+    var addingPayment by remember { mutableStateOf(false) }
+    var addingCash by remember { mutableStateOf(false) }
+
+    if (addingPayment) {
+        AddPaymentDialog(cats, cur, atmAsCash, onDismiss = { addingPayment = false }) { date, amount, merchant, category, currency, wallet, note ->
+            vm.addManual(date, amount, merchant, category, currency, wallet, note); addingPayment = false
+        }
+    }
+    if (addingCash) {
+        AddCashDialog(cur, onDismiss = { addingCash = false }) { date, amount, currency, note ->
+            vm.addCash(date, amount, currency, note); addingCash = false
+        }
+    }
 
     if (txs.isEmpty()) {
         Column(modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Welcome to WealthWise", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
-            Text("Connect Gmail or import a CSV to see your spending.", style = MaterialTheme.typography.bodyMedium)
+            Text("Connect your Gmail inboxes, import a CSV, or add a cash payment to see your spending.", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onOpenSettings) { Text("Get started") }
+            Button(onClick = onOpenSettings) { Text("Connect email") }
+            TextButton(onClick = { addingPayment = true }) { Text("Add a cash payment") }
         }
         return
     }
@@ -76,7 +96,25 @@ fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpe
                         Text("Left over ${money(net, cur)}", style = MaterialTheme.typography.bodySmall, color = if (net < 0) Danger else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                if (summary.otherCurrencies.isNotEmpty()) {
+                    Text(
+                        "Also spent, not in totals: " + summary.otherCurrencies.joinToString { (c, v) -> money(v, c) },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    )
+                }
             }
+        }
+        item {
+            CashWalletCard(
+                balances = cash,
+                currency = cur,
+                movedThisMonth = summary.cashInMinor,
+                spentThisMonth = summary.cashSpentMinor,
+                onAddPayment = { addingPayment = true },
+                onAddCash = { addingCash = true },
+            )
         }
         if (alerts.isNotEmpty()) {
             item { Text("Budget alerts", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleSmall) }
@@ -107,5 +145,50 @@ fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpe
             }
         }
         items(recent, key = { it.id }) { TransactionRow(it, cats) }
+    }
+}
+
+/** Cash in hand: withdrawals and cash added, minus cash payments. */
+@Composable
+private fun CashWalletCard(
+    balances: Map<String, Long>?,
+    currency: String,
+    movedThisMonth: Long,
+    spentThisMonth: Long,
+    onAddPayment: () -> Unit,
+    onAddCash: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Cash wallet", style = MaterialTheme.typography.labelLarge)
+            if (balances == null) {
+                Text(
+                    "Track cash: ATM withdrawals from your emails land here, and the cash payments you add come out of it.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                val main = balances[currency] ?: 0L
+                Text(money(main, currency), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (main < 0) Danger else MaterialTheme.colorScheme.onSurface)
+                balances.filterKeys { it != currency }.filterValues { it != 0L }.forEach { (c, v) ->
+                    Text(money(v, c), style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(
+                    "This month: ${money(movedThisMonth, currency)} in, ${money(spentThisMonth, currency)} spent in cash",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (main < 0) {
+                    Text(
+                        "More cash spent than withdrawn. Add the cash you already had with Add cash.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Danger,
+                    )
+                }
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onAddPayment) { Text("Add cash payment") }
+                OutlinedButton(onClick = onAddCash) { Text("Add cash") }
+            }
+        }
     }
 }

@@ -27,9 +27,9 @@ struct Store {
         try? context.save()
     }
 
-    func importCsv(_ text: String, currency: String) -> ImportResult {
+    func importCsv(_ text: String, currency: String, treatAtmAsCash: Bool) -> ImportResult {
         let parsed = CsvImporter.parse(text, defaultCurrency: currency)
-        var r = importParsed(parsed.transactions)
+        var r = importParsed(parsed.transactions, treatAtmAsCash: treatAtmAsCash)
         r.errors = parsed.errors
         return r
     }
@@ -39,10 +39,17 @@ struct Store {
         return Set(all.compactMap(\.externalId))
     }
 
-    func importParsed(_ list: [ParsedTransaction]) -> ImportResult {
+    func knownFingerprints() -> Set<String> {
+        let all = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.fingerprint != nil }))) ?? []
+        return Set(all.compactMap(\.fingerprint))
+    }
+
+    func importParsed(_ list: [ParsedTransaction], treatAtmAsCash: Bool) -> ImportResult {
         let rules = merchantRules()
         let categorizer = Categorizer(userRules: rules)
         var known = knownExternalIds()
+        // The same alert delivered to two connected inboxes has the same Message-ID.
+        var fingerprints = knownFingerprints()
         var categories = Set(((try? context.fetch(FetchDescriptor<CategoryRecord>())) ?? []).map(\.name))
         var r = ImportResult()
         for p in list {
@@ -50,32 +57,127 @@ struct Store {
                 if known.contains(id) { r.duplicates += 1; continue }
                 known.insert(id)
             }
+            if let fp = p.fingerprint {
+                if fingerprints.contains(fp) { r.duplicates += 1; continue }
+                fingerprints.insert(fp)
+            }
             // A user rule beats the category in the file / parser; the parser beats keyword guessing.
             let category = rules[MerchantNormalizer.key(p.merchant)] ?? p.category ?? categorizer.categorize(p.merchant, description: p.description)
             if !categories.contains(category) {
                 categories.insert(category)
                 insertCategory(category)
             }
+            let kind = CashRules.resolveKind(p.kind, category: category, amountMinor: p.amount.minor, wallet: p.wallet,
+                                             treatAtmAsCash: treatAtmAsCash)
             context.insert(TxRecord(
                 date: p.date, amountMinor: p.amount.minor, currency: p.amount.currency, merchant: p.merchant,
-                category: category, source: p.source, sourceName: p.sourceName, externalId: p.externalId, details: p.description))
+                category: category, source: p.source, sourceName: p.sourceName, externalId: p.externalId, details: p.description,
+                kind: kind, wallet: p.wallet, accountEmail: p.account, fingerprint: p.fingerprint))
             r.added += 1
         }
         try? context.save()
         return r
     }
 
-    func addManual(date: LocalDate, amountMinor: Int64, merchant: String, category: String, currency: String) {
+    /// A payment (or income, if negative) entered by hand, paid from `wallet`.
+    func addManual(date: LocalDate, amountMinor: Int64, merchant: String, category: String, currency: String,
+                   wallet: Wallet = .cash, note: String? = nil) {
+        let n = note?.trimmingCharacters(in: .whitespaces)
         context.insert(TxRecord(date: date, amountMinor: amountMinor, currency: currency,
-                                merchant: merchant.trimmingCharacters(in: .whitespaces), category: category, source: .manual))
+                                merchant: merchant.trimmingCharacters(in: .whitespaces), category: category, source: .manual,
+                                kind: .spend, wallet: wallet, note: (n?.isEmpty ?? true) ? nil : n))
         try? context.save()
     }
 
+    /// Cash that came into the wallet without an ATM email (starting cash, cash received). Not income or spending.
+    func addCash(date: LocalDate, amountMinor: Int64, currency: String, note: String?) {
+        addCategory(CashRules.cashWithdrawal)
+        let n = note?.trimmingCharacters(in: .whitespaces) ?? ""
+        context.insert(TxRecord(date: date, amountMinor: amountMinor, currency: currency,
+                                merchant: n.isEmpty ? CashRules.cashAddedMerchant : n, category: CashRules.cashWithdrawal,
+                                source: .manual, kind: .cashIn, wallet: .cash))
+        try? context.save()
+    }
+
+    /// Applies the ATM setting to every bank withdrawal already stored.
+    func applyAtmSetting(_ on: Bool) {
+        let cat = CashRules.cashWithdrawal
+        let rows = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.category == cat }))) ?? []
+        for t in rows where CashRules.isBankWithdrawal(category: t.category, amountMinor: t.amountMinor, wallet: t.txWallet) {
+            t.kind = (on ? TxKind.cashIn : TxKind.spend).rawValue
+        }
+        try? context.save()
+    }
+
+    func count(inCurrency code: String) -> Int {
+        (try? context.fetchCount(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.currency == code }))) ?? 0
+    }
+
+    /// Marks transactions in one currency as another (no conversion), for when the wrong currency was set.
+    func relabelCurrency(from: String, to: String) {
+        let rows = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.currency == from }))) ?? []
+        for t in rows { t.currency = to }
+        try? context.save()
+    }
+
+    // MARK: Email accounts
+
+    func accounts() -> [EmailAccountRecord] {
+        (try? context.fetch(FetchDescriptor<EmailAccountRecord>(sortBy: [SortDescriptor(\EmailAccountRecord.addedAt)]))) ?? []
+    }
+
+    func account(_ email: String) -> EmailAccountRecord? {
+        try? context.fetch(FetchDescriptor<EmailAccountRecord>(predicate: #Predicate { $0.email == email })).first
+    }
+
+    @discardableResult
+    func addAccount(_ email: String, lastSync: Date? = nil) -> EmailAccountRecord {
+        if let a = account(email) { return a }
+        let a = EmailAccountRecord(email: email, lastSync: lastSync)
+        context.insert(a)
+        try? context.save()
+        return a
+    }
+
+    /// Synced rows from the single-account version get this inbox.
+    func assignUnownedGmail(to email: String) {
+        let gmail = Source.gmail.rawValue
+        let rows = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.source == gmail && $0.accountEmail == nil }))) ?? []
+        for t in rows { t.accountEmail = email }
+        try? context.save()
+    }
+
+    /// Removes an inbox. Its transactions stay unless `deleteTransactions`. Returns how many were deleted.
+    @discardableResult
+    func removeAccount(_ email: String, deleteTransactions: Bool) -> Int {
+        if let a = account(email) { context.delete(a) }
+        var deleted = 0
+        if deleteTransactions {
+            let rows = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.accountEmail == email }))) ?? []
+            deleted = rows.count
+            for t in rows { context.delete(t) }
+        }
+        try? context.save()
+        return deleted
+    }
+
+    /// One-time fix-ups for data from older versions. SwiftData adds the new columns by itself.
+    func runMigrations(settings: AppSettings) {
+        if settings.dataVersion < 2 {
+            // Version 2: existing ATM withdrawals move to the cash wallet (the new default).
+            applyAtmSetting(settings.treatAtmAsCash)
+            settings.dataVersion = 2
+        }
+    }
+
     /// Saves edits. If `applyToMerchant`, all past and future transactions from this merchant get the same category.
-    func update(_ t: TxRecord, merchant: String, amountMinor: Int64, category: String, applyToMerchant: Bool) {
+    func update(_ t: TxRecord, merchant: String, amountMinor: Int64, category: String, kind: TxKind, wallet: Wallet,
+                applyToMerchant: Bool) {
         t.merchant = merchant.trimmingCharacters(in: .whitespaces)
         t.amountMinor = amountMinor
         t.category = category
+        t.kind = kind.rawValue
+        t.wallet = wallet.rawValue
         if applyToMerchant {
             let key = MerchantNormalizer.key(t.merchant)
             if let existing = try? context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.merchantKey == key })).first {

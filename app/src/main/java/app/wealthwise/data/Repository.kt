@@ -1,10 +1,13 @@
 package app.wealthwise.data
 
+import app.wealthwise.core.CashRules
 import app.wealthwise.core.Categorizer
 import app.wealthwise.core.CsvImporter
 import app.wealthwise.core.MerchantNormalizer
 import app.wealthwise.core.ParsedTransaction
 import app.wealthwise.core.Source
+import app.wealthwise.core.TxKind
+import app.wealthwise.core.Wallet
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import java.time.YearMonth
@@ -13,6 +16,7 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
     val transactions: Flow<List<TransactionEntity>> = db.transactions().all()
     val categories: Flow<List<CategoryEntity>> = db.categories().all()
     val budgets: Flow<List<BudgetEntity>> = db.budgets().all()
+    val emailAccounts: Flow<List<EmailAccountEntity>> = db.emailAccounts().all()
 
     data class ImportResult(val added: Int, val duplicates: Int, val errors: List<String>)
 
@@ -44,6 +48,9 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
                 sourceName = it.sourceName,
                 externalId = it.externalId,
                 description = it.description,
+                kind = it.txKind,
+                wallet = it.txWallet,
+                account = it.accountEmail,
             )
         }
         return app.wealthwise.core.CsvExporter.write(parsed) to rows.size
@@ -55,32 +62,105 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
         val rules = db.merchantRules().all().associate { it.merchantKey to it.category }
         val categorizer = Categorizer(rules)
         val known = mutableSetOf<String>()
+        val treatAtmAsCash = settings.treatAtmAsCash.value
         var added = 0
         var dupes = 0
         for (p in list) {
+            // The same alert delivered to two connected inboxes has the same Message-ID.
+            val fp = p.fingerprint
+            if (fp != null && db.transactions().existsFingerprint(fp)) { dupes++; continue }
             // A user rule beats the category in the file / parser; the parser beats keyword guessing.
             val category = rules[MerchantNormalizer.key(p.merchant)]
                 ?: p.category
                 ?: categorizer.categorize(p.merchant, p.description)
             ensureCategory(category, known)
-            val id = db.transactions().insert(p.toEntity(category))
+            val kind = CashRules.resolveKind(p.kind, category, p.amount.minor, p.wallet, treatAtmAsCash)
+            val id = db.transactions().insert(p.toEntity(category, kind))
             if (id == -1L) dupes++ else added++
         }
         return ImportResult(added, dupes, emptyList())
     }
 
-    suspend fun addManual(date: LocalDate, amountMinor: Long, merchant: String, category: String) {
+    /** A payment (or income, if negative) entered by hand, paid from [wallet]. */
+    suspend fun addManual(
+        date: LocalDate,
+        amountMinor: Long,
+        merchant: String,
+        category: String,
+        currency: String = settings.currency.value,
+        wallet: Wallet = Wallet.CASH,
+        note: String? = null,
+    ) {
         db.transactions().insert(
             TransactionEntity(
                 epochDay = date.toEpochDay(),
                 yearMonth = YearMonth.from(date).key(),
                 amountMinor = amountMinor,
-                currency = settings.currency.value,
+                currency = currency,
                 merchant = merchant.trim(),
                 category = category,
                 source = Source.MANUAL.name,
+                wallet = wallet.name,
+                kind = TxKind.SPEND.name,
+                note = note?.trim()?.takeIf { it.isNotEmpty() },
             ),
         )
+    }
+
+    /** Cash that came into the wallet without an ATM email (starting cash, cash received). Not income or spending. */
+    suspend fun addCash(date: LocalDate, amountMinor: Long, currency: String, note: String?) {
+        ensureCategory(CashRules.CASH_WITHDRAWAL, mutableSetOf())
+        db.transactions().insert(
+            TransactionEntity(
+                epochDay = date.toEpochDay(),
+                yearMonth = YearMonth.from(date).key(),
+                amountMinor = amountMinor,
+                currency = currency,
+                merchant = note?.trim()?.takeIf { it.isNotEmpty() } ?: CashRules.CASH_ADDED_MERCHANT,
+                category = CashRules.CASH_WITHDRAWAL,
+                source = Source.MANUAL.name,
+                kind = TxKind.CASH_IN.name,
+                wallet = Wallet.CASH.name,
+            ),
+        )
+    }
+
+    /** Applies the ATM setting to all bank withdrawals already stored, then saves it. */
+    suspend fun setTreatAtmAsCash(on: Boolean) {
+        settings.setTreatAtmAsCash(on)
+        db.transactions().setWithdrawalKind(if (on) TxKind.CASH_IN.name else TxKind.SPEND.name, CashRules.CASH_WITHDRAWAL)
+    }
+
+    suspend fun countInCurrency(code: String) = db.transactions().countInCurrency(code)
+
+    /** Sets the app currency. With [relabelExisting], transactions in the old currency are marked as the new one (no conversion). */
+    suspend fun setCurrency(code: String, relabelExisting: Boolean) {
+        val old = settings.currency.value
+        settings.setCurrency(code)
+        val new = settings.currency.value
+        if (relabelExisting && old != new) db.transactions().relabelCurrency(old, new)
+    }
+
+    // --- Email accounts ---
+
+    suspend fun accounts(): List<EmailAccountEntity> = db.emailAccounts().list()
+
+    suspend fun account(email: String): EmailAccountEntity? = db.emailAccounts().get(email)
+
+    suspend fun addAccount(email: String, lastSyncMillis: Long = 0L) =
+        db.emailAccounts().insert(EmailAccountEntity(email.lowercase(), System.currentTimeMillis(), lastSyncMillis))
+
+    suspend fun markSynced(email: String, millis: Long) = db.emailAccounts().markSynced(email, millis)
+
+    suspend fun setNeedsSignIn(email: String, value: Boolean) = db.emailAccounts().setNeedsSignIn(email, value)
+
+    /** Synced rows from the single-account version get this inbox. */
+    suspend fun assignUnownedGmail(email: String) = db.transactions().assignUnownedGmail(email)
+
+    /** Disconnects an inbox. Its transactions stay unless [deleteTransactions]. Returns how many were deleted. */
+    suspend fun removeAccount(email: String, deleteTransactions: Boolean): Int {
+        db.emailAccounts().delete(email)
+        return if (deleteTransactions) db.transactions().deleteForAccount(email) else 0
     }
 
     /** Saves edits. If [applyToMerchant], all past and future transactions from this merchant get the same category. */
@@ -105,7 +185,7 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
         db.categories().insertAll(listOf(CategoryEntity(name, PALETTE[(name.hashCode() and 0x7fffffff) % PALETTE.size], 100)))
     }
 
-    private fun ParsedTransaction.toEntity(category: String) = TransactionEntity(
+    private fun ParsedTransaction.toEntity(category: String, kind: TxKind) = TransactionEntity(
         epochDay = date.toEpochDay(),
         yearMonth = YearMonth.from(date).key(),
         amountMinor = amount.minor,
@@ -116,6 +196,10 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
         sourceName = sourceName,
         externalId = externalId,
         description = description,
+        kind = kind.name,
+        wallet = wallet.name,
+        accountEmail = account,
+        fingerprint = fingerprint,
     )
 
     companion object {
