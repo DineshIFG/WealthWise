@@ -201,6 +201,8 @@ struct AddPaymentSheet: View {
                     Button("Add") {
                         Store(context: context).addManual(date: LocalDate.from(date), amountMinor: minor!, merchant: merchant,
                                                           category: category, currency: currency, wallet: wallet, note: note)
+                        // This payment may push its category to 80% / 100% of the budget.
+                        Task { await BudgetNotifier.check(context: context, settings: settings) }
                         dismiss()
                     }
                     .disabled(minor == nil || minor == 0 || merchant.trimmingCharacters(in: .whitespaces).isEmpty || category.isEmpty)

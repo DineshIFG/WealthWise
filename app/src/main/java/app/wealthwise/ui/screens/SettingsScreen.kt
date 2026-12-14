@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.wealthwise.data.EmailAccountEntity
 import app.wealthwise.gmail.GmailAuth
+import app.wealthwise.notify.rememberNotificationAccess
 import app.wealthwise.ads.findActivity
 import app.wealthwise.ads.rememberAds
 import app.wealthwise.ui.AppViewModel
@@ -57,6 +58,8 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val cur by vm.currency.collectAsStateWithLifecycle()
     val atmAsCash by vm.treatAtmAsCash.collectAsStateWithLifecycle()
+    val budgetAlerts by vm.budgetAlerts.collectAsStateWithLifecycle()
+    val notifications = rememberNotificationAccess { granted -> if (granted) vm.checkBudgetAlerts() }
     val accounts by vm.emailAccounts.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
@@ -162,6 +165,31 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Budget alerts", style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Notify me near and over my budgets", Modifier.weight(1f))
+                    Switch(checked = budgetAlerts, onCheckedChange = { on ->
+                        vm.setBudgetAlerts(on)
+                        if (on && !notifications.allowed) notifications.request()
+                    })
+                }
+                Text(
+                    "A notification when a category reaches 80% of its monthly budget and again when it goes over, once each per month. " +
+                        "Checked after each Gmail sync and each payment you add. The lock screen only shows \"Budget alert\".",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (budgetAlerts && !notifications.allowed) {
+                    Text("Notifications are off for WealthWise, so alerts can't be shown.", color = Danger, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = notifications.request) { Text("Allow notifications") }
+                        TextButton(onClick = notifications.openSettings) { Text("Open settings") }
+                    }
+                }
             }
         }
 

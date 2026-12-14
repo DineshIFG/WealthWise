@@ -33,6 +33,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     val month = MutableStateFlow(YearMonth.now())
     val currency: StateFlow<String> = c.settings.currency
     val treatAtmAsCash: StateFlow<Boolean> = c.settings.treatAtmAsCash
+    val budgetAlerts: StateFlow<Boolean> = c.settings.budgetAlerts
 
     /** Short status line shown in Settings / snackbars. */
     val status = MutableStateFlow<String?>(null)
@@ -186,12 +187,27 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun deleteTransaction(t: TransactionEntity) = viewModelScope.launch { repo.deleteTransaction(t) }
 
     fun addManual(date: LocalDate, amountMinor: Long, merchant: String, category: String, currency: String, wallet: Wallet, note: String?) =
-        viewModelScope.launch { repo.addManual(date, amountMinor, merchant, category, currency, wallet, note) }
+        viewModelScope.launch {
+            repo.addManual(date, amountMinor, merchant, category, currency, wallet, note)
+            c.budgetNotifier.check()
+        }
 
     fun addCash(date: LocalDate, amountMinor: Long, currency: String, note: String?) =
         viewModelScope.launch { repo.addCash(date, amountMinor, currency, note) }
 
-    fun setBudget(category: String, limitMinor: Long) = viewModelScope.launch { repo.setBudget(category, limitMinor) }
+    /** The user sees the bar right away, so thresholds already reached are marked as shown, not notified. */
+    fun setBudget(category: String, limitMinor: Long) = viewModelScope.launch {
+        repo.setBudget(category, limitMinor)
+        c.budgetNotifier.check(silent = true)
+    }
+
+    fun setBudgetAlerts(on: Boolean) {
+        c.settings.setBudgetAlerts(on)
+        if (on) viewModelScope.launch { c.budgetNotifier.check() }
+    }
+
+    /** After notification permission was granted: post anything that came due while it was off. */
+    fun checkBudgetAlerts() = viewModelScope.launch { c.budgetNotifier.check() }
 
     fun addCategory(name: String) = viewModelScope.launch { if (name.isNotBlank()) repo.addCategory(name) }
 

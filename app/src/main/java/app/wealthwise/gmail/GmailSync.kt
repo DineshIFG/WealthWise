@@ -17,7 +17,11 @@ import java.time.format.DateTimeFormatter
  * Pulls new transaction emails from every connected Gmail inbox, parses them, and stores the
  * transactions tagged with the inbox they came from.
  */
-class GmailSync(private val repo: Repository, private val settings: Settings) {
+class GmailSync(
+    private val repo: Repository,
+    private val settings: Settings,
+    private val budgetNotifier: app.wealthwise.notify.BudgetNotifier,
+) {
 
     data class Result(val scanned: Int, val added: Int, val skipped: Int)
 
@@ -89,6 +93,8 @@ class GmailSync(private val repo: Repository, private val settings: Settings) {
         }
         val r = repo.importParsed(parsed)
         repo.markSynced(email, System.currentTimeMillis())
+        // New spending may have pushed a category to 80% / 100% of its budget.
+        if (r.added > 0) runCatching { budgetNotifier.check() }
         Result(scanned = ids.size, added = r.added, skipped = skipped + r.duplicates)
     }
 

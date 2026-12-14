@@ -14,6 +14,7 @@ class WealthWiseApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        app.wealthwise.notify.BudgetNotifier.createChannel(this)
         app.wealthwise.gmail.GmailSyncWorker.schedule(this)
     }
 }
@@ -23,6 +24,7 @@ class AppContainer(context: Application) {
     val settings = Settings(context)
     val db = AppDatabase.get(context)
     val repo = Repository(db, settings)
-    val gmailSync = GmailSync(repo, settings)
+    val budgetNotifier = app.wealthwise.notify.BudgetNotifier(context, db, settings)
+    val gmailSync = GmailSync(repo, settings, budgetNotifier)
     val ads = Ads(context)
 }
