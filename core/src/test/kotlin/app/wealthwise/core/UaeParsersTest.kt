@@ -24,11 +24,37 @@ class UaeParsersTest {
         assertEquals(Categorizer.INCOME, t.category)
     }
 
-    @Test fun enbdCardBillPaymentSkipped() {
-        assertNull(EmailParsers.parse(email("alert@emiratesnbd.com", "Emirates NBD Transaction advice",
-            "AED 843.62 has been deducted from your account towards payment of your Credit Card ending 2753.")))
-        assertNull(EmailParsers.parse(email("CardPayment@emiratesnbd.com", "Thank you for your Credit Card bill payment",
-            "Payment of AED 843.62 towards your Credit Card ending 2753 on 02/11/2026")))
+    @Test fun enbdCardBillPaymentIsListedButNotSpending() {
+        // Anonymised sample of the CardPayment@ receipt (HTML converted to text, with * bold markers).
+        val t = EmailParsers.parse(email("Emirates NBD <CardPayment@emiratesnbd.com>", "Thank you for your Credit Card bill payment",
+            "Your Credit Card payment\n| *Dear CUSTOMER,* Payment of *AED 1,250.50* towards your Credit Card ending *1234* on *05/12/2026* was received through Online Banking. |\n| *Your available limit is* | *AED 9,999.00* |"))!!
+        assertEquals(125050L, t.amount.minor)
+        assertEquals(Categorizer.CARD_PAYMENT, t.category)
+        assertEquals(LocalDate.of(2026, 12, 5), t.date)
+        assertEquals("Credit card 1234 bill", t.merchant)
+        assertEquals(TxKind.TRANSFER, t.kind)
+    }
+
+    @Test fun enbdCardBillPaymentDuplicatesSkipped() {
+        // The same payment also comes as an alert@ debit and an OnlineBanking@ confirmation: only CardPayment@ is kept.
+        assertNull(EmailParsers.parse(email("alert@emiratesnbd.com", "Emirates NBD Transaction advice for account ending with 0000",
+            "AED 1,250.50 has been deducted from your account 101XXX00XXX01 towards payment of your Credit Card ending 1234.")))
+        assertNull(EmailParsers.parse(email("OnlineBanking@emiratesnbd.com", "Credit card payment",
+            "Please see details of your credit card payment below. *Payment from: *Current account ending with 0000 * Credit card: * 400000******1234 * Amount: * AED 1,250.50 * Status: * Success")))
+    }
+
+    @Test fun cardBillPaymentNotDoubleCounted() {
+        val nov = YearMonth.of(2026, 11)
+        val items = listOf(
+            SpendItem(nov, "Mobile & internet", "du", 2000),
+            SpendItem(nov, "Raffles & draws", "Dream Dubai", 9200),
+            SpendItem(nov, Categorizer.CARD_PAYMENT, "Credit card 1234 bill", 11200, kind = TxKind.TRANSFER),
+        )
+        val s = Summaries.month(items, nov)
+        assertEquals(11200L, s.totalMinor)
+        assertEquals(listOf("Raffles & draws", "Mobile & internet"), s.byCategory.map { it.first })
+        assertEquals(false, s.topMerchants.any { it.first == "Credit card 1234 bill" })
+        assertEquals(0L, s.incomeMinor)
     }
 
     @Test fun enbdDuplicateTransferSkipped() {

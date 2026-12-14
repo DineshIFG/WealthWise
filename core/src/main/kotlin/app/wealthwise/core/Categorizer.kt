@@ -20,10 +20,13 @@ class Categorizer(private val userRules: Map<String, String> = emptyMap()) {
         const val INCOME = "Income"
         const val REMITTANCE = "Remittance to Sri Lanka"
 
+        /** Paying off the credit card bill. Stored as [TxKind.TRANSFER], so it is listed but not spending. */
+        const val CARD_PAYMENT = "Credit card payment"
+
         val DEFAULT_CATEGORIES = listOf(
             REMITTANCE, "Transfers", "Raffles & draws", "Cash withdrawal", "Mobile & internet",
             "Groceries", "Dining", "Transport", "Fuel", "Shopping", "Bills & Utilities",
-            "Health", "Entertainment", "Subscriptions", "Travel", "Education", INCOME, OTHER,
+            "Health", "Entertainment", "Subscriptions", "Travel", "Education", CARD_PAYMENT, INCOME, OTHER,
         )
 
         val DEFAULT_KEYWORDS: List<Pair<String, List<String>>> = listOf(

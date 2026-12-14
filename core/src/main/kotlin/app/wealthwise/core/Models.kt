@@ -12,9 +12,11 @@ enum class Source { GMAIL, CSV, MANUAL }
  * - [SPEND]: normal spending (positive) or income / refund (negative).
  * - [CASH_IN]: money moved into the cash wallet, e.g. an ATM withdrawal. It is not spending:
  *   the cash payments made later from the wallet are the spending, so it is never counted twice.
+ * - TRANSFER: money moved between your own accounts, e.g. paying the credit card bill. It is listed but
+ *   not spending: the card purchases it pays for are already counted.
  */
 enum class TxKind {
-    SPEND, CASH_IN;
+    SPEND, CASH_IN, TRANSFER;
 
     companion object {
         fun parse(raw: String?): TxKind? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
