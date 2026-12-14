@@ -36,6 +36,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.wealthwise.core.AmountParser
 import app.wealthwise.core.BudgetStatus
 import app.wealthwise.core.Categorizer
+import androidx.compose.ui.platform.LocalContext
+import app.wealthwise.ads.AdUnits
+import app.wealthwise.ads.BannerSlot
+import app.wealthwise.ads.Interstitial
+import app.wealthwise.ads.findActivity
+import app.wealthwise.ads.rememberAds
+import app.wealthwise.ads.rememberBanner
 import app.wealthwise.ui.AppViewModel
 import app.wealthwise.ui.Danger
 import app.wealthwise.ui.Teal
@@ -48,9 +55,13 @@ fun BudgetsScreen(vm: AppViewModel, modifier: Modifier) {
     val cats by vm.categories.collectAsStateWithLifecycle()
     val cur by vm.currency.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    val ads = rememberAds()
+    val activity = LocalContext.current.findActivity()
+    val banner = if (budgets.isNotEmpty()) rememberBanner(AdUnits.budgetsBanner) else null
 
     Box(modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize()) {
+        // Bottom padding keeps the last card and the banner clear of the + button.
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
             item { MonthBar(month, vm::previousMonth, vm::nextMonth) }
             if (budgets.isEmpty()) {
                 item {
@@ -72,6 +83,7 @@ fun BudgetsScreen(vm: AppViewModel, modifier: Modifier) {
                 }
             }
             items(budgets, key = { it.category }) { b -> BudgetCard(b, cur) { editing = b.category to b.limit.minor } }
+            if (banner != null) item(key = "ad_budgets_banner") { BannerSlot(banner) }
         }
         FloatingActionButton(onClick = { editing = "" to 0L }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
             Icon(Icons.Filled.Add, contentDescription = "Add budget")
@@ -97,7 +109,12 @@ fun BudgetsScreen(vm: AppViewModel, modifier: Modifier) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = minor != null && minor > 0, onClick = { vm.setBudget(category, minor!!); editing = null }) { Text("Save") }
+                TextButton(enabled = minor != null && minor > 0, onClick = {
+                    vm.setBudget(category, minor!!)
+                    editing = null
+                    // A new budget was created: the dialog is closed, the work is saved, a natural break.
+                    if (cat.isEmpty()) ads.maybeShowInterstitial(activity, Interstitial.BUDGET_SAVED)
+                }) { Text("Save") }
             },
             dismissButton = {
                 Row {

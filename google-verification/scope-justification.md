@@ -21,5 +21,6 @@ Scope: `https://www.googleapis.com/auth/gmail.readonly` (restricted)
 
 - **Does the app store or transmit restricted scope data on a server?** No. WealthWise has no server. Restricted scope data is fetched directly from Gmail to the user's device, processed there and stored only in the app's local on-device database.
 - **Is the data shared with third parties?** No.
+- **The Android app shows ads (Google AdMob). Does Gmail data reach the ads?** No. Ad requests are plain requests with no keywords, content or extras; no Gmail data, transaction or any app content is passed to the ads SDK, and ads are not targeted with it. This is stated in the privacy policy (sections 2 and 7). Reviewers may ask about this because restricted-scope data must never be used for advertising.
 - **Which OAuth clients use the scope?** One Android client (package `app.wealthwise`) and one iOS client (bundle ID `com.dineshifg.wealthwise`). The demo video shows both.
 - **Feature that needs the scope (one line):** "Automatically import spending from bank alert and receipt emails into the user's on-device budget."

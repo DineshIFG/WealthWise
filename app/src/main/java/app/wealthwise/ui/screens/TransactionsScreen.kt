@@ -47,6 +47,13 @@ import app.wealthwise.core.Wallet
 import app.wealthwise.data.CategoryEntity
 import app.wealthwise.data.TransactionEntity
 import app.wealthwise.data.key
+import androidx.compose.ui.platform.LocalContext
+import app.wealthwise.ads.AdUnits
+import app.wealthwise.ads.Interstitial
+import app.wealthwise.ads.NativeAdCard
+import app.wealthwise.ads.findActivity
+import app.wealthwise.ads.rememberAds
+import app.wealthwise.ads.rememberNativeAd
 import app.wealthwise.ui.AppViewModel
 import java.time.Instant
 import java.time.LocalDate
@@ -64,6 +71,9 @@ fun TransactionsScreen(vm: AppViewModel, modifier: Modifier) {
     var sourceFilter by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var adding by remember { mutableStateOf(false) }
+    val ads = rememberAds()
+    val activity = LocalContext.current.findActivity()
+    val nativeAd = rememberNativeAd(AdUnits.spendingNative)
 
     val inMonth = txs.filter { it.yearMonth == month.key() }
     // "Cash" plus each inbox, shown only when there is more than one source to pick from.
@@ -106,8 +116,13 @@ fun TransactionsScreen(vm: AppViewModel, modifier: Modifier) {
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(shown, key = { it.id }) { t -> TransactionRow(t, cats) { editing = t } }
+            // Bottom padding keeps the last row (and any ad) clear of the + button.
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
+                // One native ad after the 5th transaction (or after the list if it is shorter, min 3 rows).
+                val before = shown.take(NATIVE_AD_AFTER)
+                items(before, key = { it.id }) { t -> TransactionRow(t, cats) { editing = t } }
+                if (nativeAd != null && shown.size >= 3) item(key = "ad_spending_native") { NativeAdCard(nativeAd) }
+                items(shown.drop(NATIVE_AD_AFTER), key = { it.id }) { t -> TransactionRow(t, cats) { editing = t } }
             }
         }
         FloatingActionButton(onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
@@ -126,11 +141,14 @@ fun TransactionsScreen(vm: AppViewModel, modifier: Modifier) {
     if (adding) {
         AddPaymentDialog(cats, cur, atmAsCash, onDismiss = { adding = false }) { date, amount, merchant, category, currency, wallet, note ->
             vm.addManual(date, amount, merchant, category, currency, wallet, note); adding = false
+            ads.maybeShowInterstitial(activity, Interstitial.PAYMENT_SAVED)
         }
     }
 }
 
 /** Filter key: "Cash" for cash activity, the inbox for synced rows, null for other manual / CSV rows. */
+private const val NATIVE_AD_AFTER = 5
+
 private fun sourceKey(t: TransactionEntity): String? = when {
     t.txWallet == Wallet.CASH -> "Cash"
     t.source == "GMAIL" -> accountLabel(t.accountEmail)

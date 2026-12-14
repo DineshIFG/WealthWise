@@ -105,7 +105,9 @@ Create the app: **Create app** → name *WealthWise*, default language, **App**,
 - [ ] **App access**: "All or some functionality is restricted". Explain that Gmail sync needs a
       Google account and that the rest (manual cash payments, CSV import, budgets) works without
       sign-in. While the Google project is in Testing, reviewers cannot connect Gmail; say so.
-- [ ] **Ads**: No ads.
+- [ ] **Ads**: **Yes, my app contains ads** (Google AdMob, see `ADS_PLAN.md`).
+- [ ] **Advertising ID**: **Yes**, the app uses the advertising ID, for **Advertising or marketing**
+      (the Google Mobile Ads SDK adds the `AD_ID` permission).
 - [ ] **Content rating**: fill the questionnaire (category *Utility / Productivity / Other*; no
       violence, no user-generated content, no gambling features). Expect "Everyone"/"3+".
 - [ ] **Target audience**: 18 and over.
@@ -115,15 +117,31 @@ Create the app: **Create app** → name *WealthWise*, default language, **App**,
 - [ ] Government app: No. Health: none. News: No.
 
 **Data safety form (suggested answers, check them against the current form)**
-- Does the app collect or share user data? WealthWise reads Gmail messages (`gmail.readonly`) and
-  processes them **only on the phone**; nothing is sent to you or any server other than Google's
-  own Gmail API. Google's definition says data processed only on the device is not "collected",
-  so the strict answer is **No data collected, no data shared**.
-- If you prefer to be extra careful (Google sometimes asks about restricted Gmail scopes), declare
+
+The app contains the Google Mobile Ads SDK, so the answer is now **Yes, the app collects and
+shares data**, but only what the ads SDK collects. Gmail and financial data still never leave the
+phone. Google's own guide for the SDK: *AdMob Help → "Prepare for Google Play's data disclosure
+requirements"*. Suggested answers:
+
+- Does the app collect or share user data? **Yes.**
+- Is all collected data encrypted in transit? **Yes.**
+- Can users request deletion? Gmail data: delete by removing the inbox in Settings or uninstalling.
+  Ads data: handled by Google (users can reset/delete their advertising ID in Android settings).
+
+| Data type (form) | Collected | Shared | Purpose | Optional? |
+|---|---|---|---|---|
+| Location → **Approximate location** (from IP) | Yes | Yes | Advertising or marketing; Fraud prevention, security | Required |
+| App activity → **App interactions** (ad views/taps) | Yes | Yes | Advertising or marketing; Analytics; Fraud prevention | Required |
+| App info and performance → **Diagnostics**, **Crash logs** | Yes | Yes | Analytics; Fraud prevention | Required |
+| Device or other IDs → **Device or other IDs** (advertising ID, app set ID) | Yes | Yes | Advertising or marketing; Analytics; Fraud prevention | Required |
+
+- All four rows: *processed ephemerally: No*. They come only from the ads SDK, not from Gmail.
+- **Gmail / financial data**: processed **only on the phone**, never sent to you or any server
+  other than Google's Gmail API, so by Google's definition it is not "collected". If you prefer to
+  be extra careful (Google sometimes asks about restricted Gmail scopes), also declare
   **Messages → Emails** and **Financial info → Purchase history** as *collected*, *not shared*,
-  *processed ephemerally: No*, *required: No (users can choose)*, purpose **App functionality**.
-- Encrypted in transit: **Yes** (HTTPS to Gmail API).
-- Users can request deletion: data is deleted by removing the inbox in Settings or uninstalling.
+  *processed ephemerally: No*, *required: No (users can choose)*, purpose **App functionality**
+  only (never Advertising).
 - Keep the answers consistent with `docs/privacy.html`.
 
 **Testing and release**

@@ -1,7 +1,7 @@
 package app.wealthwise
 
 import android.app.Application
-import android.content.Context
+import app.wealthwise.ads.Ads
 import app.wealthwise.data.AppDatabase
 import app.wealthwise.data.Repository
 import app.wealthwise.data.Settings
@@ -19,9 +19,10 @@ class WealthWiseApp : Application() {
 }
 
 /** Simple manual dependency container. */
-class AppContainer(context: Context) {
+class AppContainer(context: Application) {
     val settings = Settings(context)
     val db = AppDatabase.get(context)
     val repo = Repository(db, settings)
     val gmailSync = GmailSync(repo, settings)
+    val ads = Ads(context)
 }

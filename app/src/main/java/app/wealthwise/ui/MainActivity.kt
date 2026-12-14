@@ -32,6 +32,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.wealthwise.WealthWiseApp
+import app.wealthwise.ads.Interstitial
+import app.wealthwise.ads.findActivity
+import app.wealthwise.ads.rememberAds
 import app.wealthwise.ui.screens.BudgetsScreen
 import app.wealthwise.ui.screens.HomeScreen
 import app.wealthwise.ui.screens.SettingsScreen
@@ -43,6 +46,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as WealthWiseApp).container
+        // Ad consent (UMP). Shows Google's consent form only where the law requires it (EEA, UK, ...).
+        container.ads.gatherConsent(this)
         setContent {
             WealthWiseTheme {
                 val vm: AppViewModel = viewModel(factory = viewModelFactory { initializer { AppViewModel(container) } })
@@ -72,6 +77,9 @@ private fun WealthWiseRoot(vm: AppViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val status by vm.status.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
+    val ads = rememberAds()
+    val activity = androidx.compose.ui.platform.LocalContext.current.findActivity()
+    LaunchedEffect(tab) { ads.currentScreen = Tab.entries[tab].name }
 
     LaunchedEffect(status, syncing) {
         val msg = status
@@ -88,7 +96,11 @@ private fun WealthWiseRoot(vm: AppViewModel) {
                 Tab.entries.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = tab == i,
-                        onClick = { tab = i },
+                        onClick = {
+                            // Opening Summary is a natural page change: a capped interstitial may show first.
+                            if (t == Tab.Summary && tab != i) ads.maybeShowInterstitial(activity, Interstitial.SUMMARY_OPEN)
+                            tab = i
+                        },
                         icon = { Icon(t.icon, contentDescription = null) },
                         label = { Text(t.label) },
                     )

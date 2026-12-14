@@ -24,6 +24,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.wealthwise.ads.AdUnits
+import app.wealthwise.ads.BannerSlot
+import app.wealthwise.ads.rememberBanner
 import app.wealthwise.ui.AppViewModel
 import java.time.format.DateTimeFormatter
 
@@ -38,6 +41,7 @@ fun SummaryScreen(vm: AppViewModel, modifier: Modifier) {
     val cur by vm.currency.collectAsStateWithLifecycle()
     val primary = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    val banner = if (summary.byCategory.isNotEmpty()) rememberBanner(AdUnits.summaryBanner) else null
 
     LazyColumn(modifier.fillMaxSize()) {
         item { MonthBar(month, vm::previousMonth, vm::nextMonth) }
@@ -88,6 +92,7 @@ fun SummaryScreen(vm: AppViewModel, modifier: Modifier) {
                 Text(money(amount, cur))
             }
         }
+        if (banner != null) item(key = "ad_summary_banner") { BannerSlot(banner) }
         item {
             HorizontalDivider(Modifier.padding(top = 12.dp))
             Text("Top merchants", Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp), style = MaterialTheme.typography.titleSmall)

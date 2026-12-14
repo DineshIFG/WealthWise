@@ -16,3 +16,5 @@
 # Keep line numbers so Play Console crash reports can be de-obfuscated with mapping.txt.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Google Mobile Ads and UMP ship their own consumer R8 rules; nothing extra is needed for them.
