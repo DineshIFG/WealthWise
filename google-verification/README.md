@@ -37,7 +37,7 @@ Google needs a homepage and privacy policy on a domain you own, verified in Goog
 Done by Claude: `docs/index.html`, `docs/privacy.html`, `docs/terms.html`.
 
 **YOU:**
-1. Replace every `{{SUPPORT_EMAIL}}` in `docs/*.html` with the support email you want public (a new Gmail like `wealthwise.support@gmail.com` is fine). Or tell Claude the address and it will do it.
+1. Support email: `wealthwise.support.dm@gmail.com` (already in `docs/*.html`).
 2. GitHub repo → **Settings → Pages** → Source: *Deploy from a branch*, Branch `main`, folder `/docs` → Save.
 3. Same page → **Custom domain**: enter your domain. At your domain registrar add the DNS records GitHub shows (for an apex domain: four `A` records to 185.199.108.153 / .109.153 / .110.153 / .111.153, and `www` `CNAME` to `dineshifg.github.io`). Tick **Enforce HTTPS** once available.
 4. Check that `https://<domain>/`, `/privacy.html` and `/terms.html` open without login.
