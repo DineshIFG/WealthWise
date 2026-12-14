@@ -101,7 +101,7 @@ Create the app: **Create app** → name *WealthWise*, default language, **App**,
 
 **App content (Policy → App content)**
 - [ ] **Privacy policy**: `https://dineshifg.github.io/WealthWise/privacy.html` (from `docs/`).
-      First replace `{{SUPPORT_EMAIL}}` in `docs/*.html` with your public support email.
+      Support email in `docs/*.html`: `wealthwise.support.dm@gmail.com`.
 - [ ] **App access**: "All or some functionality is restricted". Explain that Gmail sync needs a
       Google account and that the rest (manual cash payments, CSV import, budgets) works without
       sign-in. While the Google project is in Testing, reviewers cannot connect Gmail; say so.

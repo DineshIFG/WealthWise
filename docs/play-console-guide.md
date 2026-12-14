@@ -33,13 +33,9 @@ Play Console eke left side menu eka (2025 navigation eka) mehemai:
 
 ## 0. Kalin karala thiyenna oni de
 
-### 0.1 Public support email ekak
-Play listing eke saha privacy policy eke **public widihata pennana** email ekak oni.
-Oyage personal email eka denna epa: aluth Gmail ekak hadanna, udaharanata `wealthwise.app.support@gmail.com`
-(nama available da kiyala balanna).
-
-Eeta passe repo eke `docs/index.html`, `docs/privacy.html`, `docs/terms.html` wala thiyena
-`{{SUPPORT_EMAIL}}` okkoma e email eken replace karanna (mata kiwwoth mama PR ekak hadala dennam).
+### 0.1 Public support email
+Support email eka: `wealthwise.support.dm@gmail.com`. Eka dan `docs/index.html`, `docs/privacy.html`, `docs/terms.html` wala
+dala thiyenawa. Play Console eke "support email" / "email address" ahana hama thanakatama meka danna.
 
 ### 0.2 Privacy policy page eka wada karanawada balanna
 Phone eken me link eka open karanna:
@@ -175,7 +171,7 @@ Pahala **Save** click karanna.
 | App or game | App |
 | **Category** | `Finance` |
 | Tags (Manage tags) | `Budgeting`, `Expense tracker`, `Personal finance` (list eke thiyena ewa witharai thoranna puluwan; ⚠ nam tikak wenas wenna puluwan) |
-| **Email address** | oyage public support email (step 0.1) |
+| **Email address** | `wealthwise.support.dm@gmail.com` |
 | Phone number | hiswa thiyanna (optional, public wenawa) |
 | **Website** | `https://dineshifg.github.io/WealthWise/` |
 | External marketing | default eka thiyanna |
@@ -243,7 +239,7 @@ e nisa test account eka hodai.)
 
 | Question | Answer |
 |---|---|
-| Email address | oyage support email |
+| Email address | `wealthwise.support.dm@gmail.com` |
 | Category | **All Other App Types** (⚠ list eke "Utility, Productivity, Communication, or Other" wage ekak thiyenawa nam eka) |
 | Violence / blood / fear | **No** (hama ekatama) |
 | Sexuality / nudity | **No** |
@@ -363,7 +359,7 @@ karaddi error ekak enawa.)
    - Yaluwo, family, office wala aya: Android phone thiyena aya witharai.
    - Oyage email ekath add karanna (eth oyath ganan karannath puluwan, eth 12 ta wadiya thiyaganna).
 4. **Save changes** → list eka ✔ karala **Save**.
-5. *Feedback URL or email address*: oyage support email.
+5. *Feedback URL or email address*: `wealthwise.support.dm@gmail.com`
 
 (Google Group ekak use karannath puluwan: groups.google.com eke group ekak hadala, e group email eka
 "Google Groups" option eken add karanna. Testers lata group ekata join wenna kiyanna. Email list eka simple.)
