@@ -9,3 +9,6 @@ captures/
 *.keystore
 *.jks
 !app/wealthwise-debug.jks
+
+# Release signing (never commit)
+keystore.properties
