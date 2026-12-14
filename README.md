@@ -19,6 +19,8 @@ A personal budget tracker for Android. It reads spending from Gmail (bank alerts
 
 ## Build
 
+Publishing to Google Play: see [PLAY_STORE.md](PLAY_STORE.md).
+
 - **Easiest:** every push to `main` runs GitHub Actions, which builds a debug APK. Open the latest run under **Actions**, download `wealthwise-debug-apk`, and install it on your phone (allow "install unknown apps" for your browser or Files app).
 - **Android Studio:** open this folder and press Run.
 - **Core tests only (no Android SDK needed):** `./gradlew -PcoreOnly=true :core:test`

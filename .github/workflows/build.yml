@@ -20,6 +20,9 @@ jobs:
         run: ./gradlew :core:test
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
+      # Checks that the R8-shrunk release build compiles. Unsigned here; release.yml signs it.
+      - name: Build release bundle (unsigned check)
+        run: ./gradlew :app:bundleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: wealthwise-debug-apk
