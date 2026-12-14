@@ -166,7 +166,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     // Ads: Google Mobile Ads SDK + User Messaging Platform (GDPR/EEA, UK, Swiss and US state consent)
-    implementation("com.google.android.gms:play-services-ads:25.5.0")
+    implementation("com.google.android.gms:play-services-ads:24.9.0")
     implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
 
