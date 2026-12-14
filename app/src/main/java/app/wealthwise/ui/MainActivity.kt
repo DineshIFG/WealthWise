@@ -1,5 +1,6 @@
 package app.wealthwise.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,8 +43,17 @@ import app.wealthwise.ui.screens.SummaryScreen
 import app.wealthwise.ui.screens.TransactionsScreen
 
 class MainActivity : ComponentActivity() {
+    /** Set when the user taps a budget alert: the Budgets tab opens. */
+    private val openBudgets = androidx.compose.runtime.mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_BUDGETS, false)) openBudgets.value = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_BUDGETS, false) == true) openBudgets.value = true
         enableEdgeToEdge()
         val container = (application as WealthWiseApp).container
         // Ad consent (UMP). Shows Google's consent form only where the law requires it (EEA, UK, ...).
@@ -57,9 +67,13 @@ class MainActivity : ComponentActivity() {
                     vm.autoSync(ctx)
                     onStopOrDispose { }
                 }
-                WealthWiseRoot(vm)
+                WealthWiseRoot(vm, openBudgets)
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_BUDGETS = "open_budgets"
     }
 }
 
@@ -72,8 +86,15 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-private fun WealthWiseRoot(vm: AppViewModel) {
+private fun WealthWiseRoot(vm: AppViewModel, openBudgets: androidx.compose.runtime.MutableState<Boolean>) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(openBudgets.value) {
+        if (openBudgets.value) {
+            vm.month.value = java.time.YearMonth.now()
+            tab = Tab.Budgets.ordinal
+            openBudgets.value = false
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     val status by vm.status.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()

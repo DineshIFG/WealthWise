@@ -43,6 +43,7 @@ import app.wealthwise.ads.Interstitial
 import app.wealthwise.ads.findActivity
 import app.wealthwise.ads.rememberAds
 import app.wealthwise.ads.rememberBanner
+import app.wealthwise.notify.rememberNotificationAccess
 import app.wealthwise.ui.AppViewModel
 import app.wealthwise.ui.Danger
 import app.wealthwise.ui.Teal
@@ -58,6 +59,8 @@ fun BudgetsScreen(vm: AppViewModel, modifier: Modifier) {
     val ads = rememberAds()
     val activity = LocalContext.current.findActivity()
     val banner = if (budgets.isNotEmpty()) rememberBanner(AdUnits.budgetsBanner) else null
+    val alertsOn by vm.budgetAlerts.collectAsStateWithLifecycle()
+    val notifications = rememberNotificationAccess { granted -> if (granted) vm.checkBudgetAlerts() }
 
     Box(modifier.fillMaxSize()) {
         // Bottom padding keeps the last card and the banner clear of the + button.
@@ -80,6 +83,20 @@ fun BudgetsScreen(vm: AppViewModel, modifier: Modifier) {
                         Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                }
+            }
+            if (budgets.isNotEmpty() && alertsOn && !notifications.allowed) {
+                item(key = "notifications_off") {
+                    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Allow notifications to get an alert at 80% and 100% of a budget.",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = notifications.request) { Text("Allow") }
+                        }
+                    }
                 }
             }
             items(budgets, key = { it.category }) { b -> BudgetCard(b, cur) { editing = b.category to b.limit.minor } }
@@ -112,8 +129,10 @@ fun BudgetsScreen(vm: AppViewModel, modifier: Modifier) {
                 TextButton(enabled = minor != null && minor > 0, onClick = {
                     vm.setBudget(category, minor!!)
                     editing = null
+                    // First budget with alerts on: ask for notification permission (Android 13+) instead of an ad.
+                    if (cat.isEmpty() && budgets.isEmpty() && alertsOn && !notifications.allowed) notifications.request()
                     // A new budget was created: the dialog is closed, the work is saved, a natural break.
-                    if (cat.isEmpty()) ads.maybeShowInterstitial(activity, Interstitial.BUDGET_SAVED)
+                    else if (cat.isEmpty()) ads.maybeShowInterstitial(activity, Interstitial.BUDGET_SAVED)
                 }) { Text("Save") }
             },
             dismissButton = {

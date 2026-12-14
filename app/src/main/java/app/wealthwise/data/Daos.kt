@@ -17,6 +17,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY epochDay ASC, id ASC")
     suspend fun allOldestFirst(): List<TransactionEntity>
 
+    /** One month (yyyyMM), for the budget alert check. */
+    @Query("SELECT * FROM transactions WHERE yearMonth = :yearMonth")
+    suspend fun inMonth(yearMonth: Int): List<TransactionEntity>
+
     /** Returns -1 when a transaction with the same externalId already exists. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(t: TransactionEntity): Long
@@ -98,6 +102,9 @@ interface CategoryDao {
 interface BudgetDao {
     @Query("SELECT * FROM budgets")
     fun all(): Flow<List<BudgetEntity>>
+
+    @Query("SELECT * FROM budgets")
+    suspend fun list(): List<BudgetEntity>
 
     @Upsert
     suspend fun upsert(b: BudgetEntity)

@@ -1,6 +1,7 @@
 import BackgroundTasks
 import SwiftData
 import SwiftUI
+import UserNotifications
 import WealthWiseCore
 
 @main
@@ -8,6 +9,11 @@ struct WealthWiseApp: App {
     @StateObject private var settings = AppSettings.shared
     @StateObject private var state = AppState()
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
+        BudgetNotifier.registerCategory()
+    }
 
     // One container for the UI and the background refresh.
     // swiftlint:disable:next force_try
@@ -78,6 +84,7 @@ final class AppState: ObservableObject {
 struct ContentView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.modelContext) private var context
+    @ObservedObject private var notifications = NotificationDelegate.shared
 
     var body: some View {
         TabView(selection: $state.tab) {
@@ -91,6 +98,13 @@ struct ContentView: View {
             let store = Store(context: context)
             store.ensureSeeded()
             store.runMigrations(settings: AppSettings.shared)
+        }
+        // A budget alert was tapped: show this month's budgets.
+        .onChange(of: notifications.openBudgets, initial: true) { _, open in
+            guard open else { return }
+            state.month = YearMonth.now()
+            state.tab = .budgets
+            notifications.openBudgets = false
         }
     }
 }
