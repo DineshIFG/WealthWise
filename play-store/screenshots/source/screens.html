@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Roboto;font-weight:400;src:url(roboto-latin-400-normal.woff2)}
+@font-face{font-family:Roboto;font-weight:500;src:url(roboto-latin-500-normal.woff2)}
+@font-face{font-family:Roboto;font-weight:600;src:url(roboto-latin-600-normal.woff2)}
+@font-face{font-family:Roboto;font-weight:700;src:url(roboto-latin-700-normal.woff2)}
+@font-face{font-family:'Material Icons';src:url(material-icons-latin-400-normal.woff2)}
+:root{
+  --primary:#0F766E;--onPrimary:#fff;--primaryContainer:#9EF2E7;--onPrimaryContainer:#00201D;
+  --secCont:#CCE8E3;--onSecCont:#051F1C;
+  --surface:#F4FBF8;--sc:#E9EFEC;--sch:#E3EAE7;--schh:#DDE4E1;
+  --onSurface:#161D1B;--onSurfaceVar:#3F4946;--outline:#6F7976;--outlineVar:#BEC9C5;
+  --teal:#0F766E;--warning:#F59E0B;--danger:#DC2626;--positive:#16A34A;--error:#BA1A1A;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:540px;height:960px;overflow:hidden;font-family:Roboto,sans-serif;
+  background:linear-gradient(180deg,#243d5f 0%,#1b2b47 100%);color:var(--onSurface);-webkit-font-smoothing:antialiased}
+.mi{font-family:'Material Icons';font-weight:normal;font-style:normal;font-size:24px;line-height:1;display:inline-block;
+  letter-spacing:normal;text-transform:none;white-space:nowrap;direction:ltr;-webkit-font-feature-settings:'liga';font-feature-settings:'liga'}
+.cap{position:absolute;top:44px;left:0;right:0;text-align:center;padding:0 30px}
+.cap h1{font-weight:700;font-size:31px;line-height:38px;color:#F0C05A;letter-spacing:-.2px}
+.cap p{margin-top:8px;font-size:16.5px;line-height:23px;color:#E8EDF5}
+.phone{position:absolute;left:50%;top:168px;transform:translateX(-50%);width:436px;height:784px;border-radius:44px;
+  background:#0d1420;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 0 0 2px #3a4659}
+.screen{position:relative;width:412px;height:760px;border-radius:33px;overflow:hidden;background:var(--surface);display:flex;flex-direction:column}
+.status{height:32px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 22px 0 26px;font-size:14px;font-weight:500;color:var(--onSurface)}
+.status .mi{font-size:17px;margin-left:3px}
+.punch{position:absolute;top:10px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#0d1420}
+.content{flex:1;overflow:hidden;position:relative}
+.nav{height:80px;flex:none;background:var(--sc);display:flex;justify-content:space-around;align-items:flex-start;padding-top:12px}
+.nav .it{width:72px;display:flex;flex-direction:column;align-items:center;font-size:12px;font-weight:500;color:var(--onSurfaceVar);letter-spacing:.5px}
+.nav .ind{width:64px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;margin-bottom:4px}
+.nav .sel .ind{background:var(--secCont);color:var(--onSecCont)}
+.nav .sel{color:var(--onSurface)}
+.gest{height:16px;flex:none;background:var(--sc);position:relative}
+.gest:after{content:'';position:absolute;left:50%;top:4px;width:108px;margin-left:-54px;height:4px;border-radius:2px;background:#2b3331;opacity:.85}
+
+.monthbar{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 8px}
+.monthbar .ib{width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--onSurfaceVar)}
+.monthbar .ib.dis{opacity:.38}
+.monthbar .t{font-size:16px;font-weight:500;letter-spacing:.15px}
+.card{background:var(--schh);border-radius:12px}
+.labelL{font-size:14px;font-weight:500;line-height:20px;letter-spacing:.1px}
+.labelM{font-size:12px;font-weight:500;line-height:16px;letter-spacing:.5px}
+.labelS{font-size:11px;font-weight:500;line-height:16px;letter-spacing:.5px}
+.headS{font-size:24px;line-height:32px}
+.titleL{font-size:22px;line-height:28px}
+.titleM{font-size:16px;line-height:24px;font-weight:500;letter-spacing:.15px}
+.titleS{font-size:14px;line-height:20px;font-weight:500;letter-spacing:.1px}
+.bodyL{font-size:16px;line-height:24px;letter-spacing:.5px}
+.bodyM{font-size:14px;line-height:20px;letter-spacing:.25px}
+.bodyS{font-size:12px;line-height:16px;letter-spacing:.4px}
+.muted{color:var(--onSurfaceVar)}
+.b{font-weight:700}.sb{font-weight:600}.md{font-weight:500}
+.btn{height:40px;border-radius:20px;padding:0 24px;display:inline-flex;align-items:center;font-size:14px;font-weight:500;letter-spacing:.1px;white-space:nowrap}
+.btn.f{background:var(--primary);color:var(--onPrimary)}
+.btn.o{border:1px solid var(--outline);color:var(--primary)}
+.btn.t{color:var(--primary);padding:0 12px}
+.btn.w{width:100%;padding:0 16px 0 24px}
+.dot{border-radius:50%;flex:none;display:inline-block}
+.row{display:flex;align-items:center}
+.li{display:flex;align-items:center;min-height:72px;padding:8px 24px 8px 16px}
+.li .mid{flex:1;margin-left:16px;min-width:0}
+.li .h{font-size:16px;line-height:24px;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .s{font-size:14px;line-height:20px;letter-spacing:.25px;color:var(--onSurfaceVar);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .amt{font-weight:600;font-size:14px;margin-left:12px;white-space:nowrap}
+.fab{position:absolute;right:16px;bottom:16px;width:56px;height:56px;border-radius:16px;background:var(--primaryContainer);color:var(--onPrimaryContainer);
+  display:flex;align-items:center;justify-content:center;box-shadow:0 3px 6px rgba(0,0,0,.18),0 1px 3px rgba(0,0,0,.12)}
+.tf{height:56px;border:1px solid var(--outline);border-radius:4px;display:flex;align-items:center;padding:0 12px;color:var(--onSurfaceVar);font-size:16px;letter-spacing:.5px;position:relative}
+.tf .lab{position:absolute;top:-9px;left:12px;background:inherit;padding:0 4px;font-size:12px;line-height:16px;color:var(--onSurfaceVar)}
+.tf.v{color:var(--onSurface)}
+.tf.focus{border:2px solid var(--primary)}
+.tf.focus .lab{color:var(--primary)}
+.chip{height:32px;border-radius:8px;border:1px solid var(--outline);display:inline-flex;align-items:center;padding:0 16px;font-size:14px;font-weight:500;letter-spacing:.1px;color:var(--onSurfaceVar);white-space:nowrap;flex:none}
+.chip.sel{background:var(--secCont);border-color:var(--secCont);color:var(--onSecCont);padding-left:8px}
+.chip.sel .mi{font-size:18px;margin-right:8px}
+.chips{display:flex;gap:8px;padding:8px 12px;overflow:hidden}
+.bar{height:2px;border-radius:1px;position:relative;margin-top:6px}
+.prog{display:flex;align-items:center;gap:4px;height:8px;padding-top:6px}
+.prog .a{height:2px;border-radius:1px}
+.prog .tr{height:2px;border-radius:1px;flex:1;position:relative}
+.prog .tr:after{content:'';position:absolute;right:0;top:-0px;width:2px;height:2px;border-radius:1px}
+.switch{width:52px;height:32px;border-radius:16px;background:var(--primary);position:relative;flex:none}
+.switch:after{content:'';position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:12px;background:#fff}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.32)}
+.dialog{position:absolute;left:24px;right:24px;border-radius:28px;background:var(--sch);padding:24px}
+.divider{height:1px;background:var(--outlineVar)}
+</style></head>
+<body>
+<div class="cap"><h1 id="h"></h1><p id="sub"></p></div>
+<div class="phone"><div class="screen">
+  <div class="status"><span>9:41</span><span><span class="mi">signal_cellular_alt</span><span class="mi">wifi</span><span class="mi">battery_full</span></span></div>
+  <div class="punch"></div>
+  <div class="content" id="c"></div>
+  <div class="nav" id="nav"></div>
+  <div class="gest"></div>
+</div></div>
+<script>
+const CUR='AED';
+const PALETTE=['#0F766E','#2563EB','#DB2777','#F59E0B','#7C3AED','#16A34A','#DC2626','#0891B2','#EA580C','#4F46E5','#65A30D','#9333EA','#64748B'];
+const CATS=['Remittance to Sri Lanka','Transfers','Raffles & draws','Cash withdrawal','Mobile & internet','Groceries','Dining','Transport','Fuel','Shopping','Bills & Utilities','Health','Entertainment','Subscriptions','Travel','Education','Income','Other'];
+const color=c=>{const i=CATS.indexOf(c);return i<0?'#64748B':PALETTE[i%PALETTE.length]};
+const money=(minor,cur=CUR)=>{const s=minor<0?'-':'';const a=Math.abs(minor);return `${s}${cur} ${Math.floor(a/100).toLocaleString('en-US')}.${String(a%100).padStart(2,'0')}`};
+const D=(d)=>{const x=new Date(Date.UTC(2026,11,d));return x.toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'})+', '+d+' Dec'};
+const ME='sam.perera@gmail.com', WORK='sam.work@gmail.com';
+// Spending this month by category (minor units)
+const BYCAT=[['Remittance to Sri Lanka',350000],['Groceries',128475],['Bills & Utilities',74235],['Dining',61240],['Shopping',52990],['Raffles & draws',35000],['Fuel',34000],['Transport',28650],['Mobile & internet',19900]];
+const TOTAL=BYCAT.reduce((a,b)=>a+b[1],0), INCOME=1250000;
+// Transactions: [day, merchant, category, minor (neg=income), wallet label, kind]
+const TX=[
+ [14,'Spice Route Café','Dining',4850,ME],
+ [13,'Al Noor Supermarket','Groceries',23680,ME],
+ [13,'Shawarma Corner','Dining',2700,'Cash'],
+ [12,'City Taxi','Transport',3800,'Cash'],
+ [12,'Marina Fuel Station','Fuel',12000,WORK],
+ [11,'ATM withdrawal','Cash withdrawal',100000,'To cash wallet','cashin'],
+ [10,'Lucky Star Draw','Raffles & draws',35000,ME],
+ [9,'Gulf Telecom','Mobile & internet',19900,ME],
+ [8,'Home Mart','Shopping',52990,WORK],
+ [6,'Green Basket Market','Groceries',41820,ME],
+ [5,'Remit to Colombo','Remittance to Sri Lanka',350000,ME],
+ [3,'Water & Power bill','Bills & Utilities',74235,ME],
+ [1,'Salary','Income',-1250000,WORK],
+];
+const BUDGETS=[['Remittance to Sri Lanka',400000,350000],['Groceries',150000,128475],['Raffles & draws',30000,35000],['Dining',80000,61240],['Transport',40000,28650],['Fuel',50000,34000],['Shopping',100000,52990]];
+
+const $=s=>document.querySelector(s);
+const monthbar=`<div class="monthbar"><span class="ib mi">chevron_left</span><span class="t">December 2026</span><span class="ib mi dis">chevron_right</span></div>`;
+const txRow=t=>{const [d,m,c,a,w,k]=t;const inc=a<0&&k!=='cashin';
+ const col=k==='cashin'?'var(--onSurfaceVar)':inc?'var(--positive)':'var(--onSurface)';
+ return `<div class="li"><span class="dot" style="width:14px;height:14px;background:${color(c)}"></span><div class="mid"><div class="h">${m}</div><div class="s">${[c,D(d),w].join(' · ')}</div></div><span class="amt" style="color:${col}">${inc?'+':''}${money(Math.abs(a))}</span></div>`};
+function donut(size=120,th=22){const r=(size-th)/2,cx=size/2,C=2*Math.PI*r;let off=0;let s='';
+ BYCAT.forEach(([c,v])=>{const sweep=360*v/TOTAL;const len=C*Math.max(sweep-1.5,.5)/360;
+  s+=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color(c)}" stroke-width="${th}" stroke-dasharray="${len} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cx})"/>`;off+=C*sweep/360});
+ return `<svg width="${size}" height="${size}">${s}</svg>`}
+const level=(l,s)=>s/l>=1?'over':s/l>=.8?'warn':'ok';
+const lvColor={ok:'var(--teal)',warn:'var(--warning)',over:'var(--danger)'};
+
+const NAV=[['home','Home'],['receipt_long','Spending'],['savings','Budgets'],['bar_chart','Summary'],['settings','Settings']];
+function nav(i){$('#nav').innerHTML=NAV.map(([ic,l],j)=>`<div class="it ${i===j?'sel':''}"><div class="ind"><span class="mi">${ic}</span></div>${l}</div>`).join('')}
+
+function home(){
+ const net=INCOME-TOTAL;
+ const alerts=BUDGETS.filter(b=>level(b[1],b[2])!=='ok').map(([c,l,s])=>{const o=s>=l;
+  return `<div class="bodyL" style="padding:4px 16px;color:${o?'var(--danger)':'var(--warning)'}">${o?`${c}: over budget by ${money(s-l)}`:`${c}: ${Math.floor(s*100/l)}% used, ${money(l-s)} left`}</div>`}).join('');
+ return monthbar+`
+ <div class="card" style="margin:16px"><div class="row" style="padding:16px">
+  <div style="position:relative;width:120px;height:120px;flex:none">${donut()}<div class="labelS" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center">${BYCAT.length}<br>categories</div></div>
+  <div style="margin-left:16px"><div class="labelL">Spent</div><div class="headS b">${money(TOTAL)}</div>
+   <div class="labelL" style="margin-top:8px">Income</div><div class="titleM" style="color:var(--positive);font-weight:400">${money(INCOME)}</div>
+   <div class="bodyS muted" style="margin-top:4px">Left over ${money(net)}</div></div></div></div>
+ <div class="card" style="margin:0 16px"><div style="padding:16px">
+  <div class="labelL">Cash wallet</div><div class="titleL b">${money(113550)}</div>
+  <div class="bodyS muted">This month: ${money(100000)} in, ${money(21450)} spent in cash</div>
+  <div class="row" style="gap:8px;margin-top:8px"><span class="btn f">Add cash payment</span><span class="btn o">Add cash</span></div></div></div>
+ <div class="titleS" style="padding:16px 16px 0">Budget alerts</div>${alerts}
+ <div class="titleS" style="padding:12px 16px 4px">By category</div>
+ ${BYCAT.map(([c,v])=>`<div class="row bodyL" style="padding:6px 16px"><span class="dot" style="width:12px;height:12px;background:${color(c)}"></span><span style="flex:1;padding-left:8px">${c}</span><span class="muted">${Math.floor(v*100/TOTAL)}%&nbsp;&nbsp;</span><span class="md">${money(v)}</span></div>`).join('')}`;
+}
+function spending(dialog){
+ const cats=[...new Set(TX.map(t=>t[2]))].sort();
+ let h=monthbar+`<div style="padding:0 16px"><div class="tf"><span class="mi" style="margin-right:12px">search</span>Search merchant</div></div>
+ <div class="chips"><span class="chip sel"><span class="mi">check</span>All</span>${cats.slice(0,4).map(c=>`<span class="chip">${c}</span>`).join('')}</div>
+ <div class="chips" style="padding-top:0"><span class="chip sel"><span class="mi">check</span>All sources</span><span class="chip">Cash</span><span class="chip">${ME}</span><span class="chip">${WORK}</span></div>
+ <div class="bodyS" style="padding:4px 16px">42 transactions · ${money(TOTAL)} spent</div>
+ ${TX.map(txRow).join('')}<div class="fab"><span class="mi">add</span></div>`;
+ if(dialog) h+=`<div class="scrim"></div><div class="dialog" style="top:28px">
+  <div class="headS" style="margin-bottom:16px">Add a payment</div>
+  <div class="row" style="gap:8px"><span class="chip sel"><span class="mi">check</span>Cash</span><span class="chip">Card / bank</span></div>
+  <div class="tf v focus" style="margin-top:16px;background:var(--sch)"><span class="lab">Amount</span>27.00</div>
+  <div class="tf v" style="margin-top:12px;background:var(--sch)"><span class="lab">Paid to / what for</span>Shawarma Corner</div>
+  <div class="btn o w" style="margin-top:8px;color:var(--primary)"><span class="dot" style="width:12px;height:12px;background:${color('Dining')}"></span><span style="flex:1">&nbsp;&nbsp;Dining</span><span class="mi">arrow_drop_down</span></div>
+  <div class="btn o w" style="margin-top:8px"><span style="flex:1">AED · UAE dirham</span><span class="mi">arrow_drop_down</span></div>
+  <div class="btn o w" style="margin-top:8px;justify-content:center">Date: ${D(13)}</div>
+  <div class="tf" style="margin-top:12px">Note (optional)</div>
+  <div class="row" style="justify-content:flex-end;margin-top:20px"><span class="btn t">Cancel</span><span class="btn t">Add</span></div></div>`;
+ return h;
+}
+function budgets(){
+ const L=BUDGETS.reduce((a,b)=>a+b[1],0),S=BUDGETS.reduce((a,b)=>a+b[2],0);
+ return monthbar+`<div class="bodyM" style="padding:4px 16px">Budgeted ${money(L)} · spent ${money(S)}</div>`+
+ BUDGETS.map(([c,l,s])=>{const lv=level(l,s),col=lvColor[lv],f=Math.min(s/l,1);
+  return `<div class="card" style="margin:6px 16px;padding:16px"><div class="row"><span class="sb bodyL" style="flex:1;min-width:0;margin-right:8px">${c}</span><span class="bodyS">${money(s)} / ${money(l)}</span></div>
+  <div class="prog"><span class="a" style="width:${f*100}%;background:${col}"></span>${f<1?`<span class="tr" style="background:${col};opacity:.25"></span>`:''}</div>
+  <div class="bodyS" style="color:${col};margin-top:6px">${lv==='over'?`Over by ${money(s-l)}`:`${money(l-s)} left`}</div></div>`}).join('')+
+ `<div class="fab"><span class="mi">add</span></div>`;
+}
+function summary(){
+ const trend=[['Jul',712000],['Aug',803500],['Sep',689000],['Oct',845200],['Nov',760300],['Dec',TOTAL]];
+ const max=Math.max(...trend.map(t=>t[1]));const W=348,H=140;const slot=W/6,bw=slot*.55;
+ const bars=trend.map(([m,v],i)=>{const h=(H-12)*v/max;return `<rect x="${i*slot+(slot-bw)/2}" y="${H-h}" width="${bw}" height="${h}" rx="3" fill="var(--primary)" opacity="${i===5?1:.35}"/>`}).join('');
+ const top=[['Remit to Colombo',350000],['Water & Power bill',74235],['Al Noor Supermarket',68420],['Home Mart',52990],['Green Basket Market',41820]];
+ return monthbar+`<div class="card" style="margin:16px;padding:16px"><div class="titleS">Spending, last 6 months</div>
+  <svg width="${W}" height="${H}" style="margin-top:12px;display:block">${bars}</svg>
+  <div class="row">${trend.map(t=>`<span class="labelS" style="flex:1;text-align:center">${t[0]}</span>`).join('')}</div></div>
+ <div class="row" style="padding:0 16px"><div style="flex:1"><div class="labelM">Spent</div><div class="bodyL b">${money(TOTAL)}</div></div><div style="flex:1"><div class="labelM">Income</div><div class="bodyL b">${money(INCOME)}</div></div></div>
+ <div class="titleS" style="padding:16px 16px 4px">Categories</div>
+ ${BYCAT.slice(0,5).map(([c,v])=>`<div class="row bodyL" style="padding:6px 16px"><span class="dot" style="width:12px;height:12px;background:${color(c)}"></span><span style="flex:1;padding-left:8px">${c}</span><span>${money(v)}</span></div>`).join('')}
+ <div class="divider" style="margin-top:12px"></div><div class="titleS" style="padding:12px 16px 4px">Top merchants</div>
+ ${top.map(([m,v])=>`<div class="row bodyL" style="padding:6px 16px"><span style="flex:1">${m}</span><span>${money(v)}</span></div>`).join('')}`;
+}
+function settings(){
+ const acct=(e,t)=>`<div class="divider"></div><div class="row"><span class="mi" style="color:var(--primary)">email</span><div style="flex:1;margin-left:12px"><div class="bodyM">${e}</div><div class="bodyS">Last sync ${t}</div></div><span class="btn t">Sync</span><span class="mi muted" style="width:48px;text-align:center">delete</span></div>`;
+ return `<div style="padding:16px;display:flex;flex-direction:column;gap:16px">
+ <div class="headS">Settings</div>
+ <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px"><div class="titleM">Email accounts</div>
+  <div class="bodyS">Connect every Gmail inbox your banks send alerts to. WealthWise reads them with read-only access, and emails never leave your phone. New emails sync when you open the app and about every 6 hours.</div>
+  ${acct(ME,'14 Dec 2026, 9:38 am')}${acct(WORK,'14 Dec 2026, 9:38 am')}<div class="divider"></div>
+  <div class="row" style="gap:8px"><span class="btn f">Add another inbox</span><span class="btn o">Sync all</span></div></div>
+ <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px"><div class="titleM">Cash wallet</div>
+  <div class="row"><span class="bodyL" style="flex:1">ATM withdrawals go to the cash wallet</span><span class="switch"></span></div>
+  <div class="bodyS">A withdrawal moves money from the bank to cash and is not counted as spending.</div></div>
+ <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px"><div class="titleM">Currency</div>
+  <div class="btn o w"><span style="flex:1">AED · UAE dirham</span><span class="mi">arrow_drop_down</span></div>
+  <div class="bodyS">Totals, budgets and the cash wallet are shown in this currency.</div></div></div>`;
+}
+const SHOTS={
+ 1:['See where your money goes','Spending, income and budgets for the month at a glance',0,home],
+ 2:['Bank emails become transactions','Gmail alerts are read on your phone and sorted into categories',1,()=>spending(false)],
+ 3:['Stay on budget','Monthly limits per category, with alerts before you go over',2,budgets],
+ 4:['Track cash too','Log cash payments. ATM withdrawals refill your cash wallet',1,()=>spending(true)],
+ 5:['Spot your spending trends','Six-month trend, top categories and top merchants',3,summary],
+ 6:['Private by design','Connect several Gmail inboxes. Your data stays on your phone',4,settings],
+};
+const n=+(location.hash.slice(1)||1);const [h,sub,tab,fn]=SHOTS[n];
+$('#h').textContent=h;$('#sub').textContent=sub;nav(tab);$('#c').innerHTML=fn();
+</script></body></html>

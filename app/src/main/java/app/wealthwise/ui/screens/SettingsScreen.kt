@@ -43,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.wealthwise.data.EmailAccountEntity
 import app.wealthwise.gmail.GmailAuth
+import app.wealthwise.notify.rememberNotificationAccess
+import app.wealthwise.ads.findActivity
+import app.wealthwise.ads.rememberAds
 import app.wealthwise.ui.AppViewModel
 import app.wealthwise.ui.Danger
 import kotlinx.coroutines.launch
@@ -55,6 +58,8 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val cur by vm.currency.collectAsStateWithLifecycle()
     val atmAsCash by vm.treatAtmAsCash.collectAsStateWithLifecycle()
+    val budgetAlerts by vm.budgetAlerts.collectAsStateWithLifecycle()
+    val notifications = rememberNotificationAccess { granted -> if (granted) vm.checkBudgetAlerts() }
     val accounts by vm.emailAccounts.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
@@ -165,6 +170,31 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Budget alerts", style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Notify me near and over my budgets", Modifier.weight(1f))
+                    Switch(checked = budgetAlerts, onCheckedChange = { on ->
+                        vm.setBudgetAlerts(on)
+                        if (on && !notifications.allowed) notifications.request()
+                    })
+                }
+                Text(
+                    "A notification when a category reaches 80% of its monthly budget and again when it goes over, once each per month. " +
+                        "Checked after each Gmail sync and each payment you add. The lock screen only shows \"Budget alert\".",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (budgetAlerts && !notifications.allowed) {
+                    Text("Notifications are off for WealthWise, so alerts can't be shown.", color = Danger, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = notifications.request) { Text("Allow notifications") }
+                        TextButton(onClick = notifications.openSettings) { Text("Open settings") }
+                    }
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Cash wallet", style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("ATM withdrawals go to the cash wallet", Modifier.weight(1f))
@@ -229,6 +259,8 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
                 }
             }
         }
+
+        AdsCard()
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -298,5 +330,38 @@ private fun AccountRow(a: EmailAccountEntity, enabled: Boolean, onReconnect: () 
         }
         TextButton(enabled = enabled, onClick = onReconnect) { Text(if (a.needsSignIn) "Reconnect" else "Sync") }
         IconButton(enabled = enabled, onClick = onRemove) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${a.email}") }
+    }
+}
+
+/** Ads: watch a rewarded video for 24 hours without ads, and change ad consent where the law requires it. */
+@Composable
+private fun AdsCard() {
+    val ads = rememberAds()
+    if (!ads.enabled) return
+    val activity = LocalContext.current.findActivity()
+    val rewardedReady by ads.rewardedReady.collectAsStateWithLifecycle()
+    val adFreeUntil by ads.adFreeUntil.collectAsStateWithLifecycle()
+    val privacyRequired by ads.privacyOptionsRequired.collectAsStateWithLifecycle()
+    val adFree = System.currentTimeMillis() < adFreeUntil
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Ads", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Ads keep WealthWise free. They never use your emails or transactions: your financial data stays on your phone.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (adFree) {
+                Text(
+                    "No ads until " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(adFreeUntil)) + ".",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            OutlinedButton(enabled = rewardedReady && activity != null, onClick = { activity?.let { ads.showRewarded(it) {} } }) {
+                Text(if (adFree) "Watch a short video: 24 more hours without ads" else "Watch a short video: no ads for 24 hours")
+            }
+            if (privacyRequired) {
+                TextButton(onClick = { activity?.let { ads.showPrivacyOptions(it) } }) { Text("Ad privacy choices") }
+            }
+        }
     }
 }

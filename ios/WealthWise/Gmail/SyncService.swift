@@ -48,6 +48,8 @@ enum SyncService {
             }
         }
         try? context.save()
+        // New spending may have pushed a category to 80% / 100% of its budget.
+        if out.added > 0 { await BudgetNotifier.check(context: context, settings: settings) }
         return out
     }
 
@@ -70,6 +72,7 @@ enum SyncService {
         let store = Store(context: context)
         let account = store.addAccount(email)
         let r = try await GmailSync(store: store, settings: settings).run(account: account, accessToken: tokens.access, onProgress: onProgress)
+        if r.added > 0 { await BudgetNotifier.check(context: context, settings: settings) }
         return (email, r)
     }
 

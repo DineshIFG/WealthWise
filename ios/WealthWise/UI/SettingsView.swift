@@ -2,6 +2,7 @@ import AuthenticationServices
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 import WealthWiseCore
 
 struct SettingsView: View {
@@ -21,6 +22,8 @@ struct SettingsView: View {
     @State private var currencyChoice = ""
     @State private var pendingCurrency: String?
     @State private var pendingCount = 0
+    @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -61,6 +64,31 @@ struct SettingsView: View {
                     Text("Google iOS client ID")
                 } footer: {
                     Text("From your own Google Cloud project: Credentials → OAuth client ID → iOS. See ios/README.md.")
+                }
+
+                Section {
+                    Toggle("Notify me near and over my budgets", isOn: Binding(
+                        get: { settings.budgetAlerts },
+                        set: { on in
+                            settings.budgetAlerts = on
+                            guard on else { return }
+                            Task {
+                                if await BudgetNotifier.requestPermission() {
+                                    await BudgetNotifier.check(context: context, settings: settings)
+                                }
+                                notificationStatus = await BudgetNotifier.status()
+                            }
+                        }
+                    ))
+                    if settings.budgetAlerts && notificationStatus == .denied {
+                        Text("Notifications are off for WealthWise, so alerts can't be shown.")
+                            .font(.footnote).foregroundStyle(Palette.danger)
+                        Button("Open iPhone Settings") { openNotificationSettings() }
+                    }
+                } header: {
+                    Text("Budget alerts")
+                } footer: {
+                    Text("A notification when a category reaches 80% of its monthly budget and again when it goes over, once each per month. Checked after each Gmail sync and each payment you add. With previews hidden, the lock screen only shows \"Budget alert\".")
                 }
 
                 Section {
@@ -126,6 +154,11 @@ struct SettingsView: View {
                 clientIdText = settings.googleClientId
                 currencyChoice = settings.currency
             }
+            .task(id: scenePhase) {
+                // Re-read when coming back from iPhone Settings.
+                notificationStatus = await BudgetNotifier.status()
+                if notificationStatus == .authorized { await BudgetNotifier.check(context: context, settings: settings) }
+            }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
                 importCsv(result)
             }
@@ -146,6 +179,10 @@ struct SettingsView: View {
                 Text("You have \(pendingCount) transactions in \(settings.currency). Keep them (they show under other currencies), or mark them as \(pendingCurrency ?? "") if \(settings.currency) was set by mistake? Amounts are not converted.")
             }
         }
+    }
+
+    private func openNotificationSettings() {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
     }
 
     @ViewBuilder

@@ -20,6 +20,20 @@ class Settings(context: Context) {
      */
     val treatAtmAsCash: StateFlow<Boolean> = _treatAtmAsCash
 
+    private val _budgetAlerts = MutableStateFlow(prefs.getBoolean(KEY_BUDGET_ALERTS, true))
+    /** Notify when a category reaches 80% and 100% of its monthly budget. */
+    val budgetAlerts: StateFlow<Boolean> = _budgetAlerts
+
+    /** Keys of budget alerts already shown (see BudgetAlerts.key), current month only. */
+    var sentBudgetAlerts: Set<String>
+        get() = prefs.getStringSet(KEY_SENT_ALERTS, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_SENT_ALERTS, value.toSet()).apply()
+
+    fun setBudgetAlerts(value: Boolean) {
+        prefs.edit().putBoolean(KEY_BUDGET_ALERTS, value).apply()
+        _budgetAlerts.value = value
+    }
+
     /**
      * Last sync from the single-account version (before multiple inboxes). Only read to move that
      * inbox into the email_accounts table on first start of the new version.
@@ -53,5 +67,7 @@ class Settings(context: Context) {
         const val KEY_PARSER_VERSION = "parser_version"
         const val KEY_ATM_AS_CASH = "treat_atm_as_cash"
         const val KEY_LEGACY_MIGRATED = "legacy_gmail_migrated"
+        const val KEY_BUDGET_ALERTS = "budget_alerts"
+        const val KEY_SENT_ALERTS = "sent_budget_alerts"
     }
 }

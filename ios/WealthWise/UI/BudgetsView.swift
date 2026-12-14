@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UserNotifications
 import WealthWiseCore
 
 struct BudgetsView: View {
@@ -9,6 +10,8 @@ struct BudgetsView: View {
     @Query(sort: [SortDescriptor(\CategoryRecord.sortOrder), SortDescriptor(\CategoryRecord.name)]) private var cats: [CategoryRecord]
     @Query private var budgetRecords: [BudgetRecord]
     @State private var editing: BudgetEdit?
+    @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
+    @Environment(\.scenePhase) private var scenePhase
 
     struct BudgetEdit: Identifiable {
         let category: String // empty = new budget
@@ -32,12 +35,24 @@ struct BudgetsView: View {
                     let spent = budgets.reduce(Int64(0)) { $0 + $1.spent.minor }
                     Text("Budgeted \(money(limit, cur)) · spent \(money(spent, cur))").font(.subheadline)
                 }
+                if !budgets.isEmpty && settings.budgetAlerts && notificationStatus == .denied {
+                    HStack {
+                        Text("Notifications are off for WealthWise. Turn them on to get an alert at 80% and 100% of a budget.")
+                            .font(.footnote)
+                        Spacer()
+                        Button("Settings") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
                 ForEach(budgets, id: \.category) { b in
                     Button { editing = BudgetEdit(category: b.category, limit: b.limit.minor) } label: { BudgetRow(b: b, cur: cur) }
                         .foregroundStyle(.primary)
                 }
             }
             .navigationTitle("Budgets")
+            .task(id: scenePhase) { notificationStatus = await BudgetNotifier.status() }
             .toolbar {
                 Button { editing = BudgetEdit(category: "", limit: 0) } label: { Image(systemName: "plus") }.accessibilityLabel("Add budget")
             }
@@ -108,6 +123,13 @@ private struct BudgetSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         Store(context: context).setBudget(category: category, limitMinor: minor!)
+                        let settings = AppSettings.shared
+                        Task {
+                            // The user sees the bar right away: thresholds already reached are marked, not notified.
+                            await BudgetNotifier.check(context: context, settings: settings, silent: true)
+                            // First budget with alerts on: iOS asks once whether WealthWise may notify.
+                            if settings.budgetAlerts { await BudgetNotifier.requestPermission() }
+                        }
                         dismiss()
                     }
                     .disabled(minor == nil || minor! <= 0 || category.isEmpty)

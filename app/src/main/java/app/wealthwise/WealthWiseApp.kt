@@ -1,7 +1,7 @@
 package app.wealthwise
 
 import android.app.Application
-import android.content.Context
+import app.wealthwise.ads.Ads
 import app.wealthwise.data.AppDatabase
 import app.wealthwise.data.Repository
 import app.wealthwise.data.Settings
@@ -14,14 +14,17 @@ class WealthWiseApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        app.wealthwise.notify.BudgetNotifier.createChannel(this)
         app.wealthwise.gmail.GmailSyncWorker.schedule(this)
     }
 }
 
 /** Simple manual dependency container. */
-class AppContainer(context: Context) {
+class AppContainer(context: Application) {
     val settings = Settings(context)
     val db = AppDatabase.get(context)
     val repo = Repository(db, settings)
-    val gmailSync = GmailSync(repo, settings)
+    val budgetNotifier = app.wealthwise.notify.BudgetNotifier(context, db, settings)
+    val gmailSync = GmailSync(repo, settings, budgetNotifier)
+    val ads = Ads(context)
 }

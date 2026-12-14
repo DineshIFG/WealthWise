@@ -1,5 +1,6 @@
 package app.wealthwise.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,6 +33,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.wealthwise.WealthWiseApp
+import app.wealthwise.ads.Interstitial
+import app.wealthwise.ads.findActivity
+import app.wealthwise.ads.rememberAds
 import app.wealthwise.ui.screens.BudgetsScreen
 import app.wealthwise.ui.screens.HomeScreen
 import app.wealthwise.ui.screens.SettingsScreen
@@ -39,10 +43,21 @@ import app.wealthwise.ui.screens.SummaryScreen
 import app.wealthwise.ui.screens.TransactionsScreen
 
 class MainActivity : ComponentActivity() {
+    /** Set when the user taps a budget alert: the Budgets tab opens. */
+    private val openBudgets = androidx.compose.runtime.mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_BUDGETS, false)) openBudgets.value = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_BUDGETS, false) == true) openBudgets.value = true
         enableEdgeToEdge()
         val container = (application as WealthWiseApp).container
+        // Ad consent (UMP). Shows Google's consent form only where the law requires it (EEA, UK, ...).
+        container.ads.gatherConsent(this)
         setContent {
             WealthWiseTheme {
                 val vm: AppViewModel = viewModel(factory = viewModelFactory { initializer { AppViewModel(container) } })
@@ -52,9 +67,13 @@ class MainActivity : ComponentActivity() {
                     vm.autoSync(ctx)
                     onStopOrDispose { }
                 }
-                WealthWiseRoot(vm)
+                WealthWiseRoot(vm, openBudgets)
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_BUDGETS = "open_budgets"
     }
 }
 
@@ -67,11 +86,21 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-private fun WealthWiseRoot(vm: AppViewModel) {
+private fun WealthWiseRoot(vm: AppViewModel, openBudgets: androidx.compose.runtime.MutableState<Boolean>) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(openBudgets.value) {
+        if (openBudgets.value) {
+            vm.month.value = java.time.YearMonth.now()
+            tab = Tab.Budgets.ordinal
+            openBudgets.value = false
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     val status by vm.status.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
+    val ads = rememberAds()
+    val activity = androidx.compose.ui.platform.LocalContext.current.findActivity()
+    LaunchedEffect(tab) { ads.currentScreen = Tab.entries[tab].name }
 
     LaunchedEffect(status, syncing) {
         val msg = status
@@ -88,7 +117,11 @@ private fun WealthWiseRoot(vm: AppViewModel) {
                 Tab.entries.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = tab == i,
-                        onClick = { tab = i },
+                        onClick = {
+                            // Opening Summary is a natural page change: a capped interstitial may show first.
+                            if (t == Tab.Summary && tab != i) ads.maybeShowInterstitial(activity, Interstitial.SUMMARY_OPEN)
+                            tab = i
+                        },
                         icon = { Icon(t.icon, contentDescription = null) },
                         label = { Text(t.label) },
                     )

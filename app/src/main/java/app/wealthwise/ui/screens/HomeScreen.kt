@@ -31,6 +31,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.wealthwise.core.BudgetStatus
 import app.wealthwise.data.key
+import androidx.compose.ui.platform.LocalContext
+import app.wealthwise.ads.AdUnits
+import app.wealthwise.ads.BannerSlot
+import app.wealthwise.ads.Interstitial
+import app.wealthwise.ads.findActivity
+import app.wealthwise.ads.rememberAds
+import app.wealthwise.ads.rememberBanner
 import app.wealthwise.ui.AppViewModel
 import app.wealthwise.ui.Danger
 import app.wealthwise.ui.Positive
@@ -48,15 +55,19 @@ fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpe
     val atmAsCash by vm.treatAtmAsCash.collectAsStateWithLifecycle()
     var addingPayment by remember { mutableStateOf(false) }
     var addingCash by remember { mutableStateOf(false) }
+    val ads = rememberAds()
+    val activity = LocalContext.current.findActivity()
 
     if (addingPayment) {
         AddPaymentDialog(cats, cur, atmAsCash, onDismiss = { addingPayment = false }) { date, amount, merchant, category, currency, wallet, note ->
             vm.addManual(date, amount, merchant, category, currency, wallet, note); addingPayment = false
+            ads.maybeShowInterstitial(activity, Interstitial.PAYMENT_SAVED)
         }
     }
     if (addingCash) {
         AddCashDialog(cur, onDismiss = { addingCash = false }) { date, amount, currency, note ->
             vm.addCash(date, amount, currency, note); addingCash = false
+            ads.maybeShowInterstitial(activity, Interstitial.PAYMENT_SAVED)
         }
     }
 
@@ -72,6 +83,8 @@ fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpe
         return
     }
 
+    // No ads on the empty welcome screen above (first launch); the banner starts once there is data.
+    val banner = rememberBanner(AdUnits.homeBanner)
     val recent = txs.filter { it.yearMonth == month.key() }.take(5)
     val alerts = budgets.filter { it.level != BudgetStatus.Level.OK }
 
@@ -138,6 +151,8 @@ fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpe
                 Text(money(amount, cur), fontWeight = FontWeight.Medium)
             }
         }
+        // Between "By category" (not tappable) and "Recent", away from buttons.
+        if (banner != null) item(key = "ad_home_banner") { BannerSlot(banner) }
         item {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Recent", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
