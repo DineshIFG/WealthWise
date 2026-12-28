@@ -55,7 +55,7 @@ public enum AmountParser {
             let single = s.lastIndex(of: ",") == comma
             out = single && (1...2).contains(after) ? commaAsPoint : noCommas
         } else if dotThousands, s.contains("."),
-                  s.split(separator: ".", omittingEmptySubsequences: false).dropFirst().allSatisfy({ $0.count == 3 }) {
+                  s.components(separatedBy: ".").dropFirst().allSatisfy({ $0.count == 3 }) {
             out = noDots
         } else {
             out = s
