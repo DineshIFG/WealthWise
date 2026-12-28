@@ -37,6 +37,12 @@ interface TransactionDao {
     @Query("UPDATE transactions SET category = :category WHERE merchant = :merchant")
     suspend fun recategorizeMerchant(merchant: String, category: String)
 
+    @Query("UPDATE transactions SET purpose = :purpose WHERE merchant = :merchant AND kind = 'SPEND'")
+    suspend fun setMerchantPurpose(merchant: String, purpose: String)
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     @Query("UPDATE transactions SET category = :to WHERE category = :from")
     suspend fun renameCategory(from: String, to: String)
 
@@ -170,5 +176,56 @@ interface BillDao {
     suspend fun delete(id: Long)
 
     @Query("UPDATE bills SET currency = :to WHERE currency = :from")
+    suspend fun relabelCurrency(from: String, to: String)
+}
+
+@Dao
+interface DayCloseDao {
+    @Query("SELECT * FROM day_closes ORDER BY epochDay DESC LIMIT 1")
+    fun last(): Flow<DayCloseEntity?>
+
+    @Query("SELECT * FROM day_closes WHERE epochDay = :epochDay")
+    suspend fun get(epochDay: Long): DayCloseEntity?
+
+    @Upsert
+    suspend fun upsert(c: DayCloseEntity)
+}
+
+@Dao
+interface CreditDao {
+    @Query("SELECT * FROM credit_people ORDER BY name COLLATE NOCASE")
+    fun people(): Flow<List<CreditPersonEntity>>
+
+    @Query("SELECT * FROM credit_people")
+    suspend fun listPeople(): List<CreditPersonEntity>
+
+    @Query("SELECT * FROM credit_entries ORDER BY epochDay DESC, id DESC")
+    fun entries(): Flow<List<CreditEntryEntity>>
+
+    @Query("SELECT COALESCE(SUM(amountMinor), 0) FROM credit_entries WHERE personId = :id")
+    suspend fun balance(id: Long): Long
+
+    @Insert
+    suspend fun insertPerson(p: CreditPersonEntity): Long
+
+    @Update
+    suspend fun updatePerson(p: CreditPersonEntity)
+
+    @Insert
+    suspend fun insertEntry(e: CreditEntryEntity)
+
+    @Delete
+    suspend fun deleteEntry(e: CreditEntryEntity)
+
+    @Query("DELETE FROM credit_people WHERE id = :id")
+    suspend fun deletePerson(id: Long)
+
+    @Query("DELETE FROM credit_entries WHERE personId = :id")
+    suspend fun deleteEntries(id: Long)
+
+    @Query("UPDATE credit_people SET remindedForEpochDay = :day WHERE id = :id")
+    suspend fun markReminded(id: Long, day: Long)
+
+    @Query("UPDATE credit_people SET currency = :to WHERE currency = :from")
     suspend fun relabelCurrency(from: String, to: String)
 }

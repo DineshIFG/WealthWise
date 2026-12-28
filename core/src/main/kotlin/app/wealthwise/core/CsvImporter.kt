@@ -9,7 +9,7 @@ import java.time.format.DateTimeParseException
  *
  * Expected header (extra columns are ignored, order does not matter):
  * date,amount,currency,merchant,category,source,message_id,description
- * Optional: kind (SPEND / CASH_IN), wallet (BANK / CASH), email_account.
+ * Optional: kind (SPEND / CASH_IN), wallet (BANK / CASH), email_account, purpose (PERSONAL / BUSINESS).
  */
 object CsvImporter {
 
@@ -30,6 +30,7 @@ object CsvImporter {
         "kind" to listOf("kind", "type"),
         "wallet" to listOf("wallet", "paid_with"),
         "email_account" to listOf("email_account", "account_email", "synced_from"),
+        "purpose" to listOf("purpose"),
     )
 
     private val dateFormats = listOf(
@@ -72,6 +73,7 @@ object CsvImporter {
                 kind = TxKind.parse(col("kind")),
                 wallet = Wallet.parse(col("wallet")) ?: Wallet.BANK,
                 account = col("email_account"),
+                purpose = Purpose.parse(col("purpose")),
             )
         }
         return Result(out, errors)

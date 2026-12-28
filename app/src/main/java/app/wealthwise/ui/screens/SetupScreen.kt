@@ -24,18 +24,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.wealthwise.core.AmountParser
+import app.wealthwise.core.IncomeType
 import app.wealthwise.ui.AppViewModel
 
 /** First start of a new install: the currency (guessed from the country), then an optional income and first goal. */
 @Composable
 fun SetupScreen(vm: AppViewModel) {
     var currency by rememberSaveable { mutableStateOf(vm.currency.value) }
+    var type by rememberSaveable { mutableStateOf(IncomeType.MONTHLY) }
     var income by rememberSaveable { mutableStateOf("") }
     var goalName by rememberSaveable { mutableStateOf("") }
     var goalAmount by rememberSaveable { mutableStateOf("") }
     val incomeMinor = AmountParser.toMinor(income)
     val goalMinor = AmountParser.toMinor(goalAmount)
-    val incomeOk = income.isBlank() || (incomeMinor != null && incomeMinor > 0)
+    val incomeOk = type != IncomeType.MONTHLY || income.isBlank() || (incomeMinor != null && incomeMinor > 0)
     val goalOk = (goalName.isBlank() && goalAmount.isBlank()) || (goalName.isNotBlank() && goalMinor != null && goalMinor > 0)
 
     Surface(Modifier.fillMaxSize()) {
@@ -49,12 +51,17 @@ fun SetupScreen(vm: AppViewModel) {
             Text("Your currency", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
             CurrencyPicker(currency, { currency = it })
 
-            Text("Monthly income (optional)", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
-            Text("Used to show how much is left to spend each day.", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(
-                income, { income = it }, label = { Text("Income a month ($currency)") }, singleLine = true, isError = !incomeOk,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
-            )
+            Text("How do you earn?", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+            IncomeTypePicker(type) { type = it }
+
+            if (type == IncomeType.MONTHLY) {
+                Text("Monthly income (optional)", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+                Text("Used to show how much is left to spend each day.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    income, { income = it }, label = { Text("Income a month ($currency)") }, singleLine = true, isError = !incomeOk,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             Text("Something to save for (optional)", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(goalName, { goalName = it }, label = { Text("Goal, for example Emergency fund") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -65,7 +72,7 @@ fun SetupScreen(vm: AppViewModel) {
 
             Button(
                 enabled = incomeOk && goalOk,
-                onClick = { vm.finishSetup(currency, incomeMinor ?: 0L, goalName, goalMinor ?: 0L) },
+                onClick = { vm.finishSetup(currency, type, incomeMinor?.takeIf { type == IncomeType.MONTHLY } ?: 0L, goalName, goalMinor ?: 0L) },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             ) { Text("Start") }
             Text("You can change all of this later.", style = MaterialTheme.typography.bodySmall)

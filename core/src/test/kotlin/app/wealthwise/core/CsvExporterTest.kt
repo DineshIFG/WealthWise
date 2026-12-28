@@ -15,15 +15,15 @@ class CsvExporterTest {
         )
         val lines = csv.trimEnd().split("\r\n")
         assertEquals(CsvExporter.HEADER, lines[0])
-        assertEquals("2026-10-01,-0.05,AED,Refund,,,,,SPEND,BANK,", lines[1])
-        assertEquals("2026-11-02,1717.40,AED,DirectRemit to Sri Lanka,Remittance to Sri Lanka,Emirates NBD alert,abc,\"ref, \"\"X\"\"\",SPEND,BANK,", lines[2])
+        assertEquals("2026-10-01,-0.05,AED,Refund,,,,,SPEND,BANK,,PERSONAL", lines[1])
+        assertEquals("2026-11-02,1717.40,AED,DirectRemit to Sri Lanka,Remittance to Sri Lanka,Emirates NBD alert,abc,\"ref, \"\"X\"\"\",SPEND,BANK,,PERSONAL", lines[2])
     }
 
     @Test fun roundTripsThroughImporter() {
         val original = CsvImporter.parse(javaClass.getResource("/sample-transactions.csv")!!.readText()).transactions
         val again = CsvImporter.parse(CsvExporter.write(original))
         assertTrue(again.errors.isEmpty())
-        assertEquals(original.sortedBy { it.date }.map { it.copy(source = Source.CSV, kind = it.kind ?: TxKind.SPEND) }, again.transactions)
+        assertEquals(original.sortedBy { it.date }.map { it.copy(source = Source.CSV, kind = it.kind ?: TxKind.SPEND, purpose = Purpose.PERSONAL) }, again.transactions)
     }
 
     @Test fun roundTripsCashWalletAndAccount() {

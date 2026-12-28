@@ -12,8 +12,9 @@ import app.wealthwise.core.DbMigrations
     entities = [
         TransactionEntity::class, CategoryEntity::class, BudgetEntity::class, MerchantRuleEntity::class,
         EmailAccountEntity::class, GoalEntity::class, GoalEntryEntity::class, BillEntity::class,
+        DayCloseEntity::class, CreditPersonEntity::class, CreditEntryEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -24,14 +25,23 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun emailAccounts(): EmailAccountDao
     abstract fun goals(): GoalDao
     abstract fun bills(): BillDao
+    abstract fun dayCloses(): DayCloseDao
+    abstract fun credit(): CreditDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "wealthwise.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build().also { instance = it }
+        }
+
+        /** Business money, day closes and the credit book. Unit tested in core. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                DbMigrations.V3_TO_V4.forEach(db::execSQL)
+            }
         }
 
         /** Savings goals, bills, and the country-neutral remittance category. Unit tested in core. */

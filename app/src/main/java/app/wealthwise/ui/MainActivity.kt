@@ -40,6 +40,7 @@ import app.wealthwise.ui.screens.HomeScreen
 import app.wealthwise.ui.screens.PlanScreen
 import app.wealthwise.ui.screens.PlanSection
 import app.wealthwise.ui.screens.RecapScreen
+import app.wealthwise.ui.screens.ReportScreen
 import app.wealthwise.ui.screens.SettingsScreen
 import app.wealthwise.ui.screens.SetupScreen
 import app.wealthwise.ui.screens.SummaryScreen
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
         const val OPEN_BUDGETS = "budgets"
         const val OPEN_BILLS = "bills"
         const val OPEN_RECAP = "recap"
+        const val OPEN_CREDIT = "credit"
     }
 }
 
@@ -99,13 +101,16 @@ private fun WealthWiseRoot(vm: AppViewModel, openRequest: androidx.compose.runti
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var planSection by rememberSaveable { mutableIntStateOf(0) }
     var showRecap by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var showReport by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(openRequest.value) {
         val request = openRequest.value ?: return@LaunchedEffect
         vm.month.value = java.time.YearMonth.now()
+        showReport = false
         showRecap = request == MainActivity.OPEN_RECAP
         when (request) {
             MainActivity.OPEN_BUDGETS -> { planSection = PlanSection.Budgets.ordinal; tab = Tab.Plan.ordinal }
             MainActivity.OPEN_BILLS -> { planSection = PlanSection.Bills.ordinal; tab = Tab.Plan.ordinal }
+            MainActivity.OPEN_CREDIT -> { planSection = PlanSection.Credit.ordinal; tab = Tab.Plan.ordinal }
             else -> tab = Tab.Home.ordinal
         }
         openRequest.value = null
@@ -140,6 +145,11 @@ private fun WealthWiseRoot(vm: AppViewModel, openRequest: androidx.compose.runti
         return
     }
 
+    if (showReport) {
+        ReportScreen(vm) { showReport = false }
+        return
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
@@ -159,7 +169,8 @@ private fun WealthWiseRoot(vm: AppViewModel, openRequest: androidx.compose.runti
         val m = Modifier.padding(padding)
         when (Tab.entries[tab]) {
             Tab.Home -> HomeScreen(vm, m, onSeeAll = { tab = Tab.Transactions.ordinal }, onOpenSettings = { tab = Tab.Settings.ordinal },
-                onOpenPlan = { section -> planSection = section.ordinal; tab = Tab.Plan.ordinal }, onOpenRecap = { showRecap = true })
+                onOpenPlan = { section -> planSection = section.ordinal; tab = Tab.Plan.ordinal }, onOpenRecap = { showRecap = true },
+                onOpenReport = { showReport = true })
             Tab.Transactions -> TransactionsScreen(vm, m)
             Tab.Plan -> PlanScreen(vm, m, PlanSection.entries[planSection]) { planSection = it.ordinal }
             Tab.Summary -> SummaryScreen(vm, m)

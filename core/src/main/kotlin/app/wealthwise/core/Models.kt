@@ -12,9 +12,10 @@ enum class Source { GMAIL, CSV, MANUAL }
  * - [SPEND]: normal spending (positive) or income / refund (negative).
  * - [CASH_IN]: money moved into the cash wallet, e.g. an ATM withdrawal. It is not spending:
  *   the cash payments made later from the wallet are the spending, so it is never counted twice.
+ * - [DRAWING]: money the owner takes home from the business. Neither a business cost nor income.
  */
 enum class TxKind {
-    SPEND, CASH_IN;
+    SPEND, CASH_IN, DRAWING;
 
     companion object {
         fun parse(raw: String?): TxKind? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
@@ -27,6 +28,15 @@ enum class Wallet {
 
     companion object {
         fun parse(raw: String?): Wallet? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+/** Whose money it is: the household's, or the user's own small business. */
+enum class Purpose {
+    PERSONAL, BUSINESS;
+
+    companion object {
+        fun parse(raw: String?): Purpose? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
     }
 }
 
@@ -74,6 +84,8 @@ data class ParsedTransaction(
     val account: String? = null,
     /** RFC 822 Message-ID, so the same alert sent to two connected inboxes is stored once. */
     val fingerprint: String? = null,
+    /** Null lets the app decide (the merchant's rule, otherwise personal). */
+    val purpose: Purpose? = null,
 )
 
 data class BudgetStatus(

@@ -5,13 +5,13 @@ import java.math.BigDecimal
 /**
  * Writes transactions in exactly the format [CsvImporter] reads (shared with the iOS app),
  * so an export can be re-imported to restore everything:
- * date,amount,currency,merchant,category,source,message_id,description,kind,wallet,email_account
+ * date,amount,currency,merchant,category,source,message_id,description,kind,wallet,email_account,purpose
  *
- * The last three columns were added with the cash wallet and multiple email accounts.
+ * The last four columns were added with the cash wallet, multiple email accounts and business mode.
  * Older app versions ignore them, so a new backup still imports there.
  */
 object CsvExporter {
-    const val HEADER = "date,amount,currency,merchant,category,source,message_id,description,kind,wallet,email_account"
+    const val HEADER = "date,amount,currency,merchant,category,source,message_id,description,kind,wallet,email_account,purpose"
 
     /** Rows are written oldest first. */
     fun write(transactions: List<ParsedTransaction>): String = buildString {
@@ -30,6 +30,7 @@ object CsvExporter {
                     (t.kind ?: TxKind.SPEND).name,
                     t.wallet.name,
                     t.account.orEmpty(),
+                    (t.purpose ?: Purpose.PERSONAL).name,
                 ).joinToString(",") { quote(it) },
             ).append("\r\n")
         }

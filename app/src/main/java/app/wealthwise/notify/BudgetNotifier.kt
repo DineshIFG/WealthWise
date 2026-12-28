@@ -13,12 +13,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.wealthwise.R
 import app.wealthwise.core.BudgetAlerts
-import app.wealthwise.core.SpendItem
 import app.wealthwise.core.Summaries
 import app.wealthwise.data.AppDatabase
 import app.wealthwise.data.Settings
 import app.wealthwise.data.key
-import app.wealthwise.data.toYearMonth
+import app.wealthwise.data.toItem
 import app.wealthwise.ui.MainActivity
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,7 +52,7 @@ class BudgetNotifier(context: Context, private val db: AppDatabase, private val 
         val sent = BudgetAlerts.keepMonth(settings.sentBudgetAlerts, month)
         if (limits.isEmpty()) { settings.sentBudgetAlerts = sent; return@withLock }
         val items = db.transactions().inMonth(month.key()).map {
-            SpendItem(it.yearMonth.toYearMonth(), it.category, it.merchant, it.amountMinor, it.currency, it.txKind, it.txWallet)
+            it.toItem()
         }
         val result = BudgetAlerts.check(Summaries.budgets(items, month, limits, settings.currency.value), sent)
         if (result.newKeys.isEmpty()) { settings.sentBudgetAlerts = sent; return@withLock }

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.wealthwise.core.IncomeType
 import app.wealthwise.data.EmailAccountEntity
 import app.wealthwise.gmail.GmailAuth
 import app.wealthwise.notify.rememberNotificationAccess
@@ -58,6 +59,7 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
     val checkInReminder by vm.checkInReminder.collectAsStateWithLifecycle()
     val recapReminder by vm.weeklyRecapReminder.collectAsStateWithLifecycle()
     val income by vm.plannedIncome.collectAsStateWithLifecycle()
+    val incomeType by vm.incomeType.collectAsStateWithLifecycle()
     var editingIncome by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -202,7 +204,7 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Reminders", style = MaterialTheme.typography.titleMedium)
                 fun turned(on: Boolean) { if (on && !notifications.allowed) notifications.request() }
-                ReminderSwitch("Bills due tomorrow", billReminders) { vm.setBillReminders(it); turned(it) }
+                ReminderSwitch("Bills due tomorrow and credit book", billReminders) { vm.setBillReminders(it); turned(it) }
                 ReminderSwitch("Daily check-in", checkInReminder) { vm.setCheckInReminder(it); turned(it) }
                 ReminderSwitch("Weekly recap on Sunday", recapReminder) { vm.setWeeklyRecapReminder(it); turned(it) }
                 Text(
@@ -214,9 +216,12 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Monthly income", style = MaterialTheme.typography.titleMedium)
-                Text(if (income > 0) money(income, cur) else "Not set", style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = { editingIncome = true }) { Text(if (income > 0) "Change" else "Set") }
+                Text("How you earn", style = MaterialTheme.typography.titleMedium)
+                IncomeTypePicker(incomeType) { vm.setIncomeType(it) }
+                if (incomeType == IncomeType.MONTHLY) {
+                    Text("Income a month: " + if (income > 0) money(income, cur) else "not set", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = { editingIncome = true }) { Text(if (income > 0) "Change" else "Set") }
+                }
             }
         }
         if (editingIncome) IncomeDialog(income, cur, onDismiss = { editingIncome = false }) { vm.setPlannedIncome(it); editingIncome = false }
@@ -266,7 +271,7 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Import CSV", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Columns: date, amount, currency, merchant, category, source, message_id, description (optional: kind, wallet, email_account). Rows already imported are skipped.",
+                    "Columns: date, amount, currency, merchant, category, source, message_id, description (optional: kind, wallet, email_account, purpose). Rows already imported are skipped.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedButton(onClick = { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel")) }) {
@@ -279,7 +284,7 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Backup", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Save all your transactions as a CSV file (for example to Google Drive). Import it again on any phone, Android or iPhone, to restore them.",
+                    "Save all your transactions as a CSV file (for example to Google Drive). Import it again on any phone, Android or iPhone, to restore them. Goals, bills, budgets and the credit book are not in this file yet.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedButton(onClick = { exportPicker.launch("wealthwise-backup-${java.time.LocalDate.now()}.csv") }) {

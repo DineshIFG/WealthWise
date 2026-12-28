@@ -16,12 +16,12 @@ import androidx.work.WorkerParameters
 import app.wealthwise.R
 import app.wealthwise.WealthWiseApp
 import app.wealthwise.core.DatedItem
+import app.wealthwise.core.IncomeType
 import app.wealthwise.core.Money
-import app.wealthwise.core.SpendItem
 import app.wealthwise.core.WeeklyRecap
 import app.wealthwise.data.AppDatabase
 import app.wealthwise.data.Settings
-import app.wealthwise.data.toYearMonth
+import app.wealthwise.data.toItem
 import app.wealthwise.ui.MainActivity
 import java.time.DayOfWeek
 import java.time.Duration
@@ -44,13 +44,13 @@ class Reminders(
 
     suspend fun runEvening(today: LocalDate) {
         if (!budgetNotifier.canPost()) return
-        if (settings.billReminders.value) remindBills(today)
+        if (settings.billReminders.value) { remindBills(today); remindCredit(today) }
         val recapShown = today.dayOfWeek == DayOfWeek.SUNDAY && settings.weeklyRecap.value && remindRecap(today)
         // At most one "come back" notification an evening, bills aside.
         if (!recapShown && settings.checkInReminder.value && settings.streak.value.remindOn(today)) {
             val days = settings.streak.value.current(today)
             post(
-                ID_CHECK_IN, "Check today's spending",
+                ID_CHECK_IN, if (settings.incomeType.value == IncomeType.BUSINESS) "Close your day" else "Check today's spending",
                 if (days > 1) "It takes a few seconds and keeps your $days-day streak." else "It takes a few seconds: is everything there?",
                 MainActivity.OPEN_HOME,
             )
@@ -73,9 +73,23 @@ class Reminders(
         due.forEach { db.bills().markReminded(it.id, it.nextDueEpochDay) }
     }
 
+    /** Once per reminder day, while there is still something to settle. */
+    private suspend fun remindCredit(today: LocalDate) {
+        val due = db.credit().listPeople()
+            .filter { p -> p.remindEpochDay != null && p.remindEpochDay <= today.toEpochDay() && p.remindedForEpochDay != p.remindEpochDay }
+            .map { it to db.credit().balance(it.id) }
+            .filter { it.second != 0L }
+        if (due.isEmpty()) return
+        val text = due.joinToString("\n") { (p, balance) ->
+            if (balance > 0) "${p.name} owes you ${Money.format(balance, p.currency)}" else "You owe ${p.name} ${Money.format(-balance, p.currency)}"
+        }
+        post(ID_CREDIT, "Credit book", text, MainActivity.OPEN_CREDIT)
+        due.forEach { (p, _) -> db.credit().markReminded(p.id, p.remindEpochDay!!) }
+    }
+
     private suspend fun remindRecap(today: LocalDate): Boolean {
         val items = db.transactions().allOldestFirst().map {
-            DatedItem(it.date, SpendItem(it.yearMonth.toYearMonth(), it.category, it.merchant, it.amountMinor, it.currency, it.txKind, it.txWallet))
+            DatedItem(it.date, it.toItem())
         }
         WeeklyRecap.build(items, WeeklyRecap.weekFor(today), settings.currency.value) ?: return false
         post(ID_RECAP, "Your week in money is ready", "See where it went and how it compares with last week.", MainActivity.OPEN_RECAP)
@@ -114,6 +128,7 @@ class Reminders(
         private const val ID_BILLS = 101
         private const val ID_RECAP = 102
         private const val ID_CHECK_IN = 103
+        private const val ID_CREDIT = 104
 
         fun createChannel(context: Context) {
             if (Build.VERSION.SDK_INT < 26) return

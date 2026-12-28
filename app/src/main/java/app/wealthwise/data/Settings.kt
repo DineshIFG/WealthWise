@@ -3,6 +3,7 @@ package app.wealthwise.data
 import android.content.Context
 import app.wealthwise.core.CheckInStreak
 import app.wealthwise.core.Currencies
+import app.wealthwise.core.IncomeType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
@@ -33,6 +34,9 @@ class Settings(context: Context) {
     private val _plannedIncome = MutableStateFlow(prefs.getLong(KEY_PLANNED_INCOME, 0L))
     /** What the user expects to earn each month, in the app currency. 0 when not set. */
     val plannedIncomeMinor: StateFlow<Long> = _plannedIncome
+
+    private val _incomeType = MutableStateFlow(IncomeType.parse(prefs.getString(KEY_INCOME_TYPE, null)))
+    val incomeType: StateFlow<IncomeType> = _incomeType
 
     private val _streak = MutableStateFlow(
         CheckInStreak(
@@ -76,6 +80,11 @@ class Settings(context: Context) {
     fun setPlannedIncome(minor: Long) {
         prefs.edit().putLong(KEY_PLANNED_INCOME, minor).apply()
         _plannedIncome.value = minor
+    }
+
+    fun setIncomeType(value: IncomeType) {
+        prefs.edit().putString(KEY_INCOME_TYPE, value.name).apply()
+        _incomeType.value = value
     }
 
     fun checkIn(today: LocalDate) {
@@ -140,6 +149,7 @@ class Settings(context: Context) {
 
         const val KEY_SETUP_DONE = "setup_done"
         const val KEY_PLANNED_INCOME = "planned_income"
+        const val KEY_INCOME_TYPE = "income_type"
         const val KEY_CHECK_IN_DAY = "check_in_day"
         const val KEY_CHECK_IN_COUNT = "check_in_count"
         const val KEY_CHECK_IN_BEST = "check_in_best"
