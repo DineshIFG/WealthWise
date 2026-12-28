@@ -121,3 +121,54 @@ interface MerchantRuleDao {
     @Upsert
     suspend fun upsert(r: MerchantRuleEntity)
 }
+
+@Dao
+interface GoalDao {
+    @Query("SELECT * FROM goals ORDER BY createdAt")
+    fun all(): Flow<List<GoalEntity>>
+
+    @Query("SELECT * FROM goal_entries ORDER BY epochDay, id")
+    fun entries(): Flow<List<GoalEntryEntity>>
+
+    @Insert
+    suspend fun insert(g: GoalEntity): Long
+
+    @Update
+    suspend fun update(g: GoalEntity)
+
+    @Insert
+    suspend fun insertEntry(e: GoalEntryEntity)
+
+    @Query("DELETE FROM goals WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM goal_entries WHERE goalId = :id")
+    suspend fun deleteEntries(id: Long)
+
+    @Query("UPDATE goals SET currency = :to WHERE currency = :from")
+    suspend fun relabelCurrency(from: String, to: String)
+}
+
+@Dao
+interface BillDao {
+    @Query("SELECT * FROM bills ORDER BY nextDueEpochDay, name")
+    fun all(): Flow<List<BillEntity>>
+
+    @Query("SELECT * FROM bills ORDER BY nextDueEpochDay, name")
+    suspend fun list(): List<BillEntity>
+
+    @Insert
+    suspend fun insert(b: BillEntity)
+
+    @Update
+    suspend fun update(b: BillEntity)
+
+    @Query("UPDATE bills SET remindedForEpochDay = :due WHERE id = :id")
+    suspend fun markReminded(id: Long, due: Long)
+
+    @Query("DELETE FROM bills WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("UPDATE bills SET currency = :to WHERE currency = :from")
+    suspend fun relabelCurrency(from: String, to: String)
+}

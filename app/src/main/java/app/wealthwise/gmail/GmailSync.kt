@@ -88,7 +88,7 @@ class GmailSync(
             if (repo.isKnownExternal(id)) { skipped++; return@forEachIndexed }
             onProgress("$email: reading email ${i + 1} of ${ids.size}")
             val msg = client.get(id)
-            val tx = EmailParsers.parse(msg)
+            val tx = EmailParsers.parse(msg, settings.currency.value)
             if (tx == null) skipped++ else parsed += tx.copy(account = email, fingerprint = msg.rfcMessageId)
         }
         val r = repo.importParsed(parsed)

@@ -16,6 +16,8 @@ class WealthWiseApp : Application() {
         container = AppContainer(this)
         app.wealthwise.notify.BudgetNotifier.createChannel(this)
         app.wealthwise.gmail.GmailSyncWorker.schedule(this)
+        app.wealthwise.notify.Reminders.createChannel(this)
+        app.wealthwise.notify.ReminderWorker.schedule(this)
     }
 }
 
@@ -25,6 +27,7 @@ class AppContainer(context: Application) {
     val db = AppDatabase.get(context)
     val repo = Repository(db, settings)
     val budgetNotifier = app.wealthwise.notify.BudgetNotifier(context, db, settings)
+    val reminders = app.wealthwise.notify.Reminders(context, db, settings, budgetNotifier)
     val gmailSync = GmailSync(repo, settings, budgetNotifier)
     val ads = Ads(context)
 }

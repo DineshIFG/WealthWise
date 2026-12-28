@@ -16,7 +16,9 @@ data class EmailMessage(
 /** One parser per bank or receipt sender. Return null when the email is not a transaction. */
 interface EmailTransactionParser {
     fun matches(email: EmailMessage): Boolean
-    fun parse(email: EmailMessage): ParsedTransaction?
+
+    /** [appCurrency] settles signs that several countries share, such as "Rs" and "$". */
+    fun parse(email: EmailMessage, appCurrency: String): ParsedTransaction?
 }
 
 /**
@@ -25,9 +27,6 @@ interface EmailTransactionParser {
  * Bank-specific parsers can be added in front of it in [EmailParsers.all].
  */
 class GenericAlertParser : EmailTransactionParser {
-    private val amountRe = Regex(
-        """(?i)\b(AED|LKR|Rs\.?|USD|US\$|\$|EUR|GBP|INR)\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
-    )
     private val merchantRe = Regex(
         """(?i)\b(?:at|to|@|merchant[:\s]+|from merchant)\s+([A-Z0-9][A-Za-z0-9&'.\- ]{1,40}?)(?=\s+(?:on|for|using|via|with|at)\b|[.,;\n]|$)""",
     )
@@ -38,15 +37,13 @@ class GenericAlertParser : EmailTransactionParser {
 
     override fun matches(email: EmailMessage) = true
 
-    override fun parse(email: EmailMessage): ParsedTransaction? {
+    override fun parse(email: EmailMessage, appCurrency: String): ParsedTransaction? {
         val text = "${email.subject}\n${email.body}"
         if (ignoreWords.containsMatchIn(text)) return null
         val isCredit = creditWords.containsMatchIn(text)
         if (!isCredit && !spendWords.containsMatchIn(text)) return null
-        val m = amountRe.find(text) ?: return null
-        val minor = AmountParser.toMinor(m.groupValues[2]) ?: return null
+        val (minor, currency) = EmailAmounts.first(text, appCurrency) ?: return null
         if (minor == 0L) return null
-        val currency = normalizeCurrency(m.groupValues[1])
         val merchant = merchantRe.find(text)?.groupValues?.get(1)?.trim()?.trimEnd('.')
             ?: senderName(email.from)
         val atm = !isCredit && atmRe.containsMatchIn(text) && text.contains("withdr", ignoreCase = true)
@@ -62,12 +59,6 @@ class GenericAlertParser : EmailTransactionParser {
         )
     }
 
-    private fun normalizeCurrency(raw: String): String = when (raw.uppercase().trimEnd('.')) {
-        "RS", "LKR" -> "LKR"
-        "$", "US$", "USD" -> "USD"
-        else -> raw.uppercase()
-    }
-
     private fun senderName(from: String): String =
         from.substringBefore('<').trim().trim('"').ifEmpty { from.substringAfter('@').substringBefore('>') }
 }
@@ -77,10 +68,10 @@ object EmailParsers {
     val all: List<EmailTransactionParser> = listOf(EmiratesNbdParser(), DreamDubaiParser(), GenericAlertParser())
 
     /** The first parser whose [EmailTransactionParser.matches] is true decides; it may return null to skip the email. */
-    fun parse(email: EmailMessage): ParsedTransaction? =
-        all.firstOrNull { it.matches(email) }?.parse(email)
+    fun parse(email: EmailMessage, appCurrency: String = "USD"): ParsedTransaction? =
+        all.firstOrNull { it.matches(email) }?.parse(email, appCurrency)
 
     /** Gmail search query for likely transaction emails. */
     const val GMAIL_QUERY =
-        "(from:emiratesnbd.com OR from:dreamdubai.com OR debited OR \"transaction alert\" OR receipt OR \"order confirmation\") -from:statement@emiratesnbd.com -otp -category:promotions"
+        "(from:emiratesnbd.com OR from:dreamdubai.com OR debited OR \"transaction alert\" OR \"transaction notification\" OR \"card was used\" OR \"card has been used\" OR receipt OR \"order confirmation\") -from:statement@emiratesnbd.com -otp -category:promotions"
 }

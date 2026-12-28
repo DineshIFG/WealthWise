@@ -118,7 +118,11 @@ WHAT YOU CAN DO
 • Budget alerts when you reach 80% and 100% of a budget
 • Track cash too: add cash payments and keep a cash wallet (ATM withdrawals move money to cash, they are not counted twice)
 • Monthly summary with category totals, top merchants and trends
-• Choose your currency (AED, LKR, USD, INR and more)
+• See how much you can spend each day after bills and savings
+• Savings goals with progress and a monthly amount to save
+• Reminders before bills and subscriptions are due
+• Daily check-in and a weekly recap of your spending
+• Works in any country: choose from more than 150 currencies
 • Import transactions from a CSV file and export a CSV backup any time
 
 PRIVATE BY DESIGN
@@ -213,7 +217,7 @@ Reviewers lata app eka test karanna puluwan widiya kiyanna oni.
 ```
 No login is needed to use WealthWise. All main features work without signing in:
 - Spending tab: tap + to add a cash payment.
-- Budgets tab: add a monthly budget for a category.
+- Plan tab: add a monthly budget, a savings goal and a bill.
 - Summary tab: see the monthly summary.
 - Settings > Import CSV: import transactions from a CSV file.
 
@@ -469,7 +473,7 @@ Feedback was collected through Google Play private feedback and direct messages.
 ```
 
 **About your app**
-- *Intended audience:* `Adults (18+) who want to track their personal spending and budgets, especially people in the UAE and South Asia who receive bank alert emails.`
+- *Intended audience:* `Adults (18+) who want to track their personal spending and budgets, especially people who receive bank alert emails or track cash, in any country.`
 - *How does your app provide value?*
 ```
 WealthWise builds a spending list automatically from bank and card alert emails, so users don't have to type every payment. It adds monthly budgets with alerts, a cash wallet and monthly summaries. All email processing happens on the device and no data is sent to our servers.

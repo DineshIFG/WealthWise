@@ -6,13 +6,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.wealthwise.AppContainer
 import app.wealthwise.core.BudgetStatus
+import app.wealthwise.core.CheckInStreak
 import app.wealthwise.core.CashWallet
+import app.wealthwise.core.DatedItem
+import app.wealthwise.core.LeftToSpend
 import app.wealthwise.core.MonthSummary
 import app.wealthwise.core.SpendItem
 import app.wealthwise.core.Summaries
 import app.wealthwise.core.Wallet
+import app.wealthwise.core.WeeklyRecap
+import app.wealthwise.data.BillEntity
 import app.wealthwise.data.CategoryEntity
 import app.wealthwise.data.EmailAccountEntity
+import app.wealthwise.data.GoalEntity
+import app.wealthwise.data.GoalWithEntries
 import app.wealthwise.data.TransactionEntity
 import app.wealthwise.data.toYearMonth
 import app.wealthwise.gmail.GmailClient
@@ -69,8 +76,67 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         else CashWallet.balances(items).toMutableMap().also { if (cur !in it) it[cur] = 0L }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // --- Planning ---
+
+    val setupDone: StateFlow<Boolean> = c.settings.setupDone
+    val plannedIncome: StateFlow<Long> = c.settings.plannedIncomeMinor
+    val streak: StateFlow<CheckInStreak> = c.settings.streak
+    val checkInReminder: StateFlow<Boolean> = c.settings.checkInReminder
+    val billReminders: StateFlow<Boolean> = c.settings.billReminders
+    val weeklyRecapReminder: StateFlow<Boolean> = c.settings.weeklyRecap
+
+    /** Refreshed each time the app comes to the foreground, so the screens are right after midnight. */
+    val today = MutableStateFlow(LocalDate.now())
+
+    val goals: StateFlow<List<GoalWithEntries>> = repo.goals.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val bills: StateFlow<List<BillEntity>> = repo.bills.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** This month's summary, whatever month the screens show. */
+    private val thisMonth = combine(transactions, today, currency) { txs, d, cur -> Summaries.month(txs.toItems(), YearMonth.from(d), cur) }
+
+    /** Null until there is an income to plan with. Goals and bills in other currencies are left out. */
+    val leftToSpend: StateFlow<LeftToSpend?> = combine(thisMonth, today, plannedIncome, bills, goals) { s, d, income, b, g ->
+        val cur = currency.value
+        LeftToSpend.compute(d, s, income, b.filter { it.currency == cur }.map { it.plan }, g.filter { it.goal.currency == cur }.map { it.plan })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val recap: StateFlow<WeeklyRecap?> = combine(transactions, today, currency) { txs, d, cur ->
+        WeeklyRecap.build(txs.zip(txs.toItems()) { t, i -> DatedItem(t.date, i) }, WeeklyRecap.weekFor(d), cur)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     init {
         viewModelScope.launch { repo.ensureSeeded() }
+    }
+
+    fun refreshToday() { today.value = LocalDate.now() }
+
+    /** Saves the setup screen: currency, and the optional monthly income and first goal. */
+    fun finishSetup(currency: String, incomeMinor: Long, goalName: String, goalMinor: Long) = viewModelScope.launch {
+        repo.setCurrency(currency, relabelExisting = false)
+        if (incomeMinor > 0) c.settings.setPlannedIncome(incomeMinor)
+        if (goalName.isNotBlank() && goalMinor > 0) {
+            repo.saveGoal(GoalEntity(name = goalName.trim(), targetMinor = goalMinor, currency = c.settings.currency.value, createdAt = System.currentTimeMillis()))
+        }
+        c.settings.finishSetup()
+    }
+
+    fun setPlannedIncome(minor: Long) = c.settings.setPlannedIncome(minor)
+
+    fun checkIn() { refreshToday(); c.settings.checkIn(today.value) }
+
+    fun setCheckInReminder(on: Boolean) = c.settings.setCheckInReminder(on)
+    fun setBillReminders(on: Boolean) = c.settings.setBillReminders(on)
+    fun setWeeklyRecapReminder(on: Boolean) = c.settings.setWeeklyRecap(on)
+
+    fun saveGoal(goal: GoalEntity) = viewModelScope.launch { repo.saveGoal(goal) }
+    fun addToGoal(goalId: Long, amountMinor: Long) = viewModelScope.launch { repo.addToGoal(goalId, LocalDate.now(), amountMinor) }
+    fun deleteGoal(id: Long) = viewModelScope.launch { repo.deleteGoal(id) }
+
+    fun saveBill(bill: BillEntity) = viewModelScope.launch { repo.saveBill(bill) }
+    fun deleteBill(id: Long) = viewModelScope.launch { repo.deleteBill(id) }
+    fun payBill(bill: BillEntity, recordFrom: Wallet?) = viewModelScope.launch {
+        repo.payBill(bill, LocalDate.now(), recordFrom)
+        if (recordFrom != null) c.budgetNotifier.check()
     }
 
     fun previousMonth() { month.value = month.value.minusMonths(1) }

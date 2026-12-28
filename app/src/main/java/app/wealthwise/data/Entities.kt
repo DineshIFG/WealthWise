@@ -3,6 +3,9 @@ package app.wealthwise.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.wealthwise.core.BillFrequency
+import app.wealthwise.core.BillPlan
+import app.wealthwise.core.GoalPlan
 import app.wealthwise.core.TxKind
 import app.wealthwise.core.Wallet
 import java.time.LocalDate
@@ -79,6 +82,49 @@ data class MerchantRuleEntity(
     @PrimaryKey val merchantKey: String,
     val category: String,
 )
+
+/** Something the user saves for. The money saved is the sum of its [GoalEntryEntity] rows. */
+@Entity(tableName = "goals")
+data class GoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val targetMinor: Long,
+    val currency: String,
+    val targetEpochDay: Long? = null,
+    val createdAt: Long,
+)
+
+/** Money put into a goal, or taken out of it (negative). Not spending. */
+@Entity(tableName = "goal_entries", indices = [Index("goalId")])
+data class GoalEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val goalId: Long,
+    val epochDay: Long,
+    val amountMinor: Long,
+)
+
+/** A bill or subscription that comes back every week, month or year. */
+@Entity(tableName = "bills")
+data class BillEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val amountMinor: Long,
+    val currency: String,
+    val category: String,
+    /** A [BillFrequency] name. */
+    val frequency: String,
+    val nextDueEpochDay: Long,
+    /** Day of the month the user chose, kept so the 31st survives shorter months. */
+    val anchorDay: Int,
+    /** The due date the user was already reminded about. */
+    val remindedForEpochDay: Long? = null,
+) {
+    val nextDue: LocalDate get() = LocalDate.ofEpochDay(nextDueEpochDay)
+    val plan: BillPlan get() = BillPlan(amountMinor, nextDue, BillFrequency.parse(frequency), anchorDay)
+}
+
+/** A goal with its money, as the screens use it. */
+data class GoalWithEntries(val goal: GoalEntity, val plan: GoalPlan)
 
 fun YearMonth.key(): Int = year * 100 + monthValue
 fun Int.toYearMonth(): YearMonth = YearMonth.of(this / 100, this % 100)

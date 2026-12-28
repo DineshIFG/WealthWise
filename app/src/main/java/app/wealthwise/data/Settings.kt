@@ -1,17 +1,56 @@
 package app.wealthwise.data
 
 import android.content.Context
+import app.wealthwise.core.CheckInStreak
 import app.wealthwise.core.Currencies
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.time.LocalDate
 
 /** Small key-value settings stored in SharedPreferences. Per-inbox Gmail state lives in the email_accounts table. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("wealthwise", Context.MODE_PRIVATE)
 
-    private val _currency = MutableStateFlow(prefs.getString(KEY_CURRENCY, "AED") ?: "AED")
+    init {
+        // Installs from before the setup screen used AED without saving it: keep that for them.
+        if (!prefs.contains(KEY_CURRENCY) && !prefs.contains(KEY_SETUP_DONE)) {
+            val existing = context.getDatabasePath("wealthwise.db").exists()
+            prefs.edit().apply {
+                putBoolean(KEY_SETUP_DONE, existing)
+                if (existing) putString(KEY_CURRENCY, "AED")
+            }.apply()
+        }
+    }
+
+    private val _setupDone = MutableStateFlow(prefs.getBoolean(KEY_SETUP_DONE, true))
+    /** False on a new install until the user has chosen a currency on the setup screen. */
+    val setupDone: StateFlow<Boolean> = _setupDone
+
+    private val _currency = MutableStateFlow(prefs.getString(KEY_CURRENCY, null) ?: suggestCurrency(context))
     /** The app currency: totals, budgets and the cash wallet are shown in it. */
     val currency: StateFlow<String> = _currency
+
+    private val _plannedIncome = MutableStateFlow(prefs.getLong(KEY_PLANNED_INCOME, 0L))
+    /** What the user expects to earn each month, in the app currency. 0 when not set. */
+    val plannedIncomeMinor: StateFlow<Long> = _plannedIncome
+
+    private val _streak = MutableStateFlow(
+        CheckInStreak(
+            prefs.getLong(KEY_CHECK_IN_DAY, -1L).takeIf { it >= 0 }?.let(LocalDate::ofEpochDay),
+            prefs.getInt(KEY_CHECK_IN_COUNT, 0),
+            prefs.getInt(KEY_CHECK_IN_BEST, 0),
+        ),
+    )
+    val streak: StateFlow<CheckInStreak> = _streak
+
+    private val _checkInReminder = MutableStateFlow(prefs.getBoolean(KEY_CHECK_IN_REMINDER, true))
+    val checkInReminder: StateFlow<Boolean> = _checkInReminder
+
+    private val _billReminders = MutableStateFlow(prefs.getBoolean(KEY_BILL_REMINDERS, true))
+    val billReminders: StateFlow<Boolean> = _billReminders
+
+    private val _weeklyRecap = MutableStateFlow(prefs.getBoolean(KEY_WEEKLY_RECAP, true))
+    val weeklyRecap: StateFlow<Boolean> = _weeklyRecap
 
     private val _treatAtmAsCash = MutableStateFlow(prefs.getBoolean(KEY_ATM_AS_CASH, true))
     /**
@@ -28,6 +67,41 @@ class Settings(context: Context) {
     var sentBudgetAlerts: Set<String>
         get() = prefs.getStringSet(KEY_SENT_ALERTS, emptySet())?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_SENT_ALERTS, value.toSet()).apply()
+
+    fun finishSetup() {
+        prefs.edit().putBoolean(KEY_SETUP_DONE, true).apply()
+        _setupDone.value = true
+    }
+
+    fun setPlannedIncome(minor: Long) {
+        prefs.edit().putLong(KEY_PLANNED_INCOME, minor).apply()
+        _plannedIncome.value = minor
+    }
+
+    fun checkIn(today: LocalDate) {
+        val s = _streak.value.checkIn(today)
+        prefs.edit()
+            .putLong(KEY_CHECK_IN_DAY, s.lastDay?.toEpochDay() ?: -1L)
+            .putInt(KEY_CHECK_IN_COUNT, s.count)
+            .putInt(KEY_CHECK_IN_BEST, s.best)
+            .apply()
+        _streak.value = s
+    }
+
+    fun setCheckInReminder(value: Boolean) {
+        prefs.edit().putBoolean(KEY_CHECK_IN_REMINDER, value).apply()
+        _checkInReminder.value = value
+    }
+
+    fun setBillReminders(value: Boolean) {
+        prefs.edit().putBoolean(KEY_BILL_REMINDERS, value).apply()
+        _billReminders.value = value
+    }
+
+    fun setWeeklyRecap(value: Boolean) {
+        prefs.edit().putBoolean(KEY_WEEKLY_RECAP, value).apply()
+        _weeklyRecap.value = value
+    }
 
     fun setBudgetAlerts(value: Boolean) {
         prefs.edit().putBoolean(KEY_BUDGET_ALERTS, value).apply()
@@ -57,6 +131,21 @@ class Settings(context: Context) {
     }
 
     private companion object {
+        /** From the mobile network's country, then the SIM's, then the phone's region. Needs no permission. */
+        fun suggestCurrency(context: Context): String {
+            val tm = context.getSystemService(android.telephony.TelephonyManager::class.java)
+            return sequenceOf(tm?.networkCountryIso, tm?.simCountryIso, java.util.Locale.getDefault().country)
+                .firstNotNullOfOrNull(Currencies::forCountry) ?: "USD"
+        }
+
+        const val KEY_SETUP_DONE = "setup_done"
+        const val KEY_PLANNED_INCOME = "planned_income"
+        const val KEY_CHECK_IN_DAY = "check_in_day"
+        const val KEY_CHECK_IN_COUNT = "check_in_count"
+        const val KEY_CHECK_IN_BEST = "check_in_best"
+        const val KEY_CHECK_IN_REMINDER = "check_in_reminder"
+        const val KEY_BILL_REMINDERS = "bill_reminders"
+        const val KEY_WEEKLY_RECAP = "weekly_recap"
         const val KEY_CURRENCY = "currency"
         const val KEY_LAST_SYNC = "last_gmail_sync"
         const val KEY_ATM_AS_CASH = "treat_atm_as_cash"

@@ -3,12 +3,14 @@ package app.wealthwise.data
 import app.wealthwise.core.CashRules
 import app.wealthwise.core.Categorizer
 import app.wealthwise.core.CsvImporter
+import app.wealthwise.core.GoalPlan
 import app.wealthwise.core.MerchantNormalizer
 import app.wealthwise.core.ParsedTransaction
 import app.wealthwise.core.Source
 import app.wealthwise.core.TxKind
 import app.wealthwise.core.Wallet
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -17,6 +19,20 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
     val categories: Flow<List<CategoryEntity>> = db.categories().all()
     val budgets: Flow<List<BudgetEntity>> = db.budgets().all()
     val emailAccounts: Flow<List<EmailAccountEntity>> = db.emailAccounts().all()
+    val bills: Flow<List<BillEntity>> = db.bills().all()
+    val goals: Flow<List<GoalWithEntries>> = combine(db.goals().all(), db.goals().entries()) { goals, entries ->
+        val byGoal = entries.groupBy { it.goalId }
+        goals.map { g ->
+            GoalWithEntries(
+                g,
+                GoalPlan(
+                    g.targetMinor,
+                    g.targetEpochDay?.let(LocalDate::ofEpochDay),
+                    byGoal[g.id].orEmpty().map { LocalDate.ofEpochDay(it.epochDay) to it.amountMinor },
+                ),
+            )
+        }
+    }
 
     data class ImportResult(val added: Int, val duplicates: Int, val errors: List<String>)
 
@@ -138,7 +154,38 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
         val old = settings.currency.value
         settings.setCurrency(code)
         val new = settings.currency.value
-        if (relabelExisting && old != new) db.transactions().relabelCurrency(old, new)
+        if (relabelExisting && old != new) {
+            db.transactions().relabelCurrency(old, new)
+            db.goals().relabelCurrency(old, new)
+            db.bills().relabelCurrency(old, new)
+        }
+    }
+
+    // --- Savings goals ---
+
+    suspend fun saveGoal(goal: GoalEntity) {
+        if (goal.id == 0L) db.goals().insert(goal) else db.goals().update(goal)
+    }
+
+    /** Puts money into a goal; a negative amount takes it out. */
+    suspend fun addToGoal(goalId: Long, date: LocalDate, amountMinor: Long) =
+        db.goals().insertEntry(GoalEntryEntity(goalId = goalId, epochDay = date.toEpochDay(), amountMinor = amountMinor))
+
+    suspend fun deleteGoal(id: Long) {
+        db.goals().deleteEntries(id)
+        db.goals().delete(id)
+    }
+
+    // --- Bills ---
+
+    suspend fun saveBill(bill: BillEntity) = if (bill.id == 0L) db.bills().insert(bill) else db.bills().update(bill)
+
+    suspend fun deleteBill(id: Long) = db.bills().delete(id)
+
+    /** Moves the bill to its next due date. With [recordFrom], the payment is also added as spending from that wallet. */
+    suspend fun payBill(bill: BillEntity, date: LocalDate, recordFrom: Wallet?) {
+        if (recordFrom != null) addManual(date, bill.amountMinor, bill.name, bill.category, bill.currency, recordFrom)
+        db.bills().update(bill.copy(nextDueEpochDay = bill.plan.dueAfter(bill.nextDue).toEpochDay()))
     }
 
     // --- Email accounts ---

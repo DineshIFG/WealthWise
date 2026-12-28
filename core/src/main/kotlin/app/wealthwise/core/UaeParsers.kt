@@ -24,7 +24,7 @@ private fun firstAed(text: String, after: Regex? = null): Long? {
 class EmiratesNbdParser : EmailTransactionParser {
     override fun matches(email: EmailMessage) = email.from.lowercase().contains("emiratesnbd.com")
 
-    override fun parse(email: EmailMessage): ParsedTransaction? {
+    override fun parse(email: EmailMessage, appCurrency: String): ParsedTransaction? {
         val from = email.from.lowercase()
         val text = "${email.subject}\n${email.body}"
         val lower = text.lowercase()
@@ -45,7 +45,7 @@ class EmiratesNbdParser : EmailTransactionParser {
         val (merchant, category) = when {
             credited && lower.contains("salary") -> "Salary" to Categorizer.INCOME
             credited -> "Instant transfer in" to Categorizer.INCOME
-            lower.contains("directremit") -> "DirectRemit to Sri Lanka" to Categorizer.REMITTANCE
+            lower.contains("directremit") -> "DirectRemit" to Categorizer.REMITTANCE
             lower.contains("telegraphic") || lower.contains("local bank transfer") -> "Local bank transfer" to "Transfers"
             lower.contains("deducted") || lower.contains("debited") -> "Account debit" to null
             else -> return null
@@ -92,7 +92,7 @@ class DreamDubaiParser : EmailTransactionParser {
 
     override fun matches(email: EmailMessage) = email.from.lowercase().contains("dreamdubai.com")
 
-    override fun parse(email: EmailMessage): ParsedTransaction? {
+    override fun parse(email: EmailMessage, appCurrency: String): ParsedTransaction? {
         if (!email.subject.contains("order", ignoreCase = true)) return null
         val amount = totalRe.findAll(email.body).lastOrNull()?.groupValues?.get(1)?.let(AmountParser::toMinor) ?: return null
         val date = dateRe.find(email.body)?.groupValues?.get(1)?.let {

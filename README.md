@@ -6,11 +6,12 @@ A personal budget tracker for Android. It reads spending from Gmail (bank alerts
 
 | Screen | What it does |
 |---|---|
-| Home | This month's spending, income, a category donut, the cash wallet, budget alerts and recent transactions |
+| Setup | First start only: currency (guessed from the country), optional monthly income and first savings goal |
+| Home | Left to spend per day, the daily check-in, the weekly recap, bills due, goals, this month's spending, income, a category donut, the cash wallet, budget alerts and recent transactions |
 | Spending | Search and filter transactions by month, category and source (cash or inbox); tap one to fix it, or add a cash / card payment by hand |
-| Budgets | A monthly limit per category, with warnings at 80% and 100% |
+| Plan | Budgets (a monthly limit per category, with warnings at 80% and 100%), savings goals, and bills with reminders |
 | Summary | Last 6 months of spending, category totals and top merchants |
-| Settings | Connect one or more Gmail inboxes, the ATM / cash wallet setting, currency picker (AED by default), import a CSV, backup, add categories |
+| Settings | Connect one or more Gmail inboxes, the ATM / cash wallet setting, currency picker, reminders, monthly income, import a CSV, backup, add categories |
 
 ## Project layout
 
@@ -75,7 +76,7 @@ Pick the app currency in Settings. Totals, budgets and the cash wallet use it. T
 
 ```
 date,amount,currency,merchant,category,source,message_id,description,kind,wallet,email_account
-2026-11-02,1717.40,AED,DirectRemit to Sri Lanka,Remittance to Sri Lanka,Emirates NBD alert,1a19bd7951dc0a63,DirectRemit ref E6F57F9238D8,SPEND,BANK,me@gmail.com
+2026-11-02,1717.40,AED,DirectRemit,Remittance,Emirates NBD alert,1a19bd7951dc0a63,DirectRemit ref E6F57F9238D8,SPEND,BANK,me@gmail.com
 ```
 
 Positive amounts are spending, negative amounts are income or refunds. `kind` is `SPEND` or `CASH_IN` (money moved into the cash wallet), `wallet` is `BANK` or `CASH`, and `email_account` is the inbox it was synced from. These three columns are optional, so older backups still import. Rows with a `message_id` already in the app are skipped, so re-importing is safe.
