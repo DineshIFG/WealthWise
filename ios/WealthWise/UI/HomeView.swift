@@ -11,6 +11,7 @@ struct HomeView: View {
     @Query private var budgetRecords: [BudgetRecord]
     @State private var addingPayment = false
     @State private var addingCash = false
+    @State private var addingCost = false
 
     var body: some View {
         NavigationStack {
@@ -18,7 +19,7 @@ struct HomeView: View {
                 if txs.isEmpty {
                     List {
                         welcome
-                        NowSections { addingPayment = true }
+                        NowSections(onAddPayment: { addingPayment = true }, onAddCost: { addingCost = true })
                     }
                 } else {
                     content
@@ -27,6 +28,7 @@ struct HomeView: View {
             .navigationTitle("WealthWise")
             .sheet(isPresented: $addingPayment) { AddPaymentSheet(cats: cats) }
             .sheet(isPresented: $addingCash) { AddCashSheet() }
+            .sheet(isPresented: $addingCost) { AddPaymentSheet(cats: cats, initialPurpose: .business) }
         }
     }
 
@@ -84,7 +86,7 @@ struct HomeView: View {
         return List {
             MonthBar()
             // Only about now, so not shown while looking back at an older month.
-            if state.month == state.today.yearMonth { NowSections { addingPayment = true } }
+            if state.month == state.today.yearMonth { NowSections(onAddPayment: { addingPayment = true }, onAddCost: { addingCost = true }) }
             Section {
                 HStack(spacing: 16) {
                     ZStack {

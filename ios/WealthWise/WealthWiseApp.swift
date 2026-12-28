@@ -21,7 +21,8 @@ struct WealthWiseApp: App {
     // Store.runMigrations then fixes up the data.
     static let container = try! ModelContainer(for: TxRecord.self, CategoryRecord.self, BudgetRecord.self, MerchantRule.self,
                                                EmailAccountRecord.self,
-                                               GoalRecord.self, GoalEntryRecord.self, BillRecord.self)
+                                               GoalRecord.self, GoalEntryRecord.self, BillRecord.self,
+                                               DayCloseRecord.self, CreditPersonRecord.self, CreditEntryRecord.self)
 
     var body: some Scene {
         WindowGroup {
@@ -86,6 +87,7 @@ final class AppState: ObservableObject {
     @Published var tab: Tab = .home
     @Published var planSection: PlanSection = .budgets
     @Published var showRecap = false
+    @Published var showReport = false
 
     enum Tab: Hashable { case home, spending, plan, summary, settings }
 
@@ -114,6 +116,8 @@ struct ContentView: View {
         }
         .fullScreenCover(isPresented: Binding(get: { !settings.setupDone }, set: { _ in })) { SetupView() }
         .sheet(isPresented: $state.showRecap) { RecapView() }
+        // On its own view: two sheets on the same view clash.
+        .background { Color.clear.sheet(isPresented: $state.showReport) { ReportView() } }
         // A notification was tapped.
         .onChange(of: notifications.open, initial: true) { _, open in
             guard let open else { return }
@@ -121,6 +125,7 @@ struct ContentView: View {
             switch open {
             case "budgets": state.planSection = .budgets; state.tab = .plan
             case "bills": state.planSection = .bills; state.tab = .plan
+            case "credit": state.planSection = .credit; state.tab = .plan
             case "recap": state.tab = .home; state.showRecap = true
             default: state.tab = .home
             }

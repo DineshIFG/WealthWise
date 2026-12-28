@@ -76,7 +76,7 @@ struct ColorDot: View {
 
 /// "Cash", "To cash wallet" or the inbox a transaction was synced from.
 func walletLabel(_ t: TxRecord) -> String? {
-    if t.isCashIn { return "To cash wallet" }
+    if t.isCashIn { return t.isBusiness ? "Business cash" : "To cash wallet" }
     if t.paidWithCash { return "Cash" }
     return t.accountEmail
 }
@@ -87,7 +87,9 @@ struct TransactionRow: View {
 
     var body: some View {
         let income = t.amountMinor < 0 && !t.isCashIn
-        let detail = [t.category, t.date.shortTitle, walletLabel(t)].compactMap { $0 }.joined(separator: " · ")
+        let neutral = t.txKind != .spend // moved, not earned or spent
+        let business: String? = t.isBusiness && !t.isCashIn ? "Business" : nil
+        let detail = [t.category, t.date.shortTitle, walletLabel(t), business].compactMap { $0 }.joined(separator: " · ")
         HStack(spacing: 12) {
             ColorDot(color: categoryColor(t.category, categories), size: 14)
             VStack(alignment: .leading, spacing: 2) {
@@ -95,9 +97,9 @@ struct TransactionRow: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Text((income ? "+" : "") + money(abs(t.amountMinor), t.currency))
+            Text((income ? "+" : "") + money(neutral ? t.amountMinor : abs(t.amountMinor), t.currency))
                 .fontWeight(.semibold)
-                .foregroundStyle(t.isCashIn ? Color.secondary : (income ? Palette.positive : Color.primary))
+                .foregroundStyle(neutral ? Color.secondary : (income ? Palette.positive : Color.primary))
         }
     }
 }

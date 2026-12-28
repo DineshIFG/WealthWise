@@ -22,6 +22,7 @@ final class AppSettings: ObservableObject {
     @Published var setupDone: Bool { didSet { defaults.set(setupDone, forKey: "setupDone") } }
     /// What the user expects to earn each month, in the app currency. 0 when not set.
     @Published var plannedIncome: Int64 { didSet { defaults.set(plannedIncome, forKey: "plannedIncome") } }
+    @Published var incomeType: IncomeType { didSet { defaults.set(incomeType.rawValue, forKey: "incomeType") } }
     @Published var billReminders: Bool { didSet { defaults.set(billReminders, forKey: "billReminders") } }
     @Published var checkInReminder: Bool { didSet { defaults.set(checkInReminder, forKey: "checkInReminder") } }
     @Published var weeklyRecap: Bool { didSet { defaults.set(weeklyRecap, forKey: "weeklyRecap") } }
@@ -57,6 +58,7 @@ final class AppSettings: ObservableObject {
         setupDone = done
         currency = saved ?? (done ? "AED" : Currencies.forCountry(Locale.current.region?.identifier) ?? "USD")
         plannedIncome = (defaults.object(forKey: "plannedIncome") as? NSNumber)?.int64Value ?? 0
+        incomeType = IncomeType(rawValue: defaults.string(forKey: "incomeType") ?? "") ?? .monthly
         billReminders = defaults.object(forKey: "billReminders") as? Bool ?? true
         checkInReminder = defaults.object(forKey: "checkInReminder") as? Bool ?? true
         weeklyRecap = defaults.object(forKey: "weeklyRecap") as? Bool ?? true

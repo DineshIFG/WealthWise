@@ -6,6 +6,7 @@ import WealthWiseCore
 /// The part of Home about today: left to spend, the check-in, the weekly recap, bills and goals.
 struct NowSections: View {
     let onAddPayment: () -> Void
+    let onAddCost: () -> Void
     @EnvironmentObject private var state: AppState
     @EnvironmentObject private var settings: AppSettings
     @Query private var txs: [TxRecord]
@@ -13,12 +14,17 @@ struct NowSections: View {
     @Query(sort: \GoalRecord.createdAt) private var goals: [GoalRecord]
     @Query private var entries: [GoalEntryRecord]
     @State private var editingIncome = false
-
-    init(onAddPayment: @escaping () -> Void) { self.onAddPayment = onAddPayment }
+    @State private var addingIncome = false
 
     var body: some View {
+        switch settings.incomeType {
+        case .monthly: EmptyView()
+        case .daily: DailyIncomeSection()
+        case .business: BusinessSection(onAddCost: onAddCost)
+        }
         leftSection
-        checkInSection
+        // A business closes its day instead.
+        if settings.incomeType != .business { checkInSection }
         recapSection
         billsSection
         goalsSection
@@ -33,16 +39,34 @@ struct NowSections: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let left {
                     LeftToSpendText(left: left, cur: cur)
+                } else if settings.incomeType != .monthly {
+                    Text("Add what you earn with + Income to see how much you can spend each day after bills and savings.")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 } else {
                     Text("Add your monthly income to see how much you can spend each day after bills and savings.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
-                Button(settings.plannedIncome > 0 ? "Change income" : "Set monthly income") { editingIncome = true }
+                if settings.incomeType == .monthly {
+                    HStack(spacing: 16) {
+                        Button(settings.plannedIncome > 0 ? "Change income" : "Set monthly income") { editingIncome = true }
+                        Button("+ Income") { addingIncome = true }
+                            .sheet(isPresented: $addingIncome) { AddIncomeSheet() }
+                    }
                     .buttonStyle(.borderless)
                     .padding(.top, 4)
+                } else if left != nil {
+                    Text(averageNote).font(.caption).foregroundStyle(.secondary)
+                }
             }
             .sheet(isPresented: $editingIncome) { IncomeSheet() }
         }
+    }
+
+    private var averageNote: String {
+        guard let average = AverageDay.of(txs.map(\.datedItem), today: state.today, currency: cur) else {
+            return "Based on this month's income so far. After a week it uses your average day."
+        }
+        return "Income so far this month, plus your average day (\(money(average.perDayMinor, cur))) for the days to come."
     }
 
     private var checkInSection: some View {
@@ -150,16 +174,21 @@ struct NowSections: View {
 }
 
 extension LeftToSpend {
-    /// This month's figure from the stored records. Goals and bills in other currencies are left out.
+    /// This month's figure from the stored records. Goals and bills in other currencies are left out, and so are
+    /// business bills once the average day has had a month to include them as costs.
     static func current(txs: [TxRecord], bills: [BillRecord], goals: [GoalRecord], entries: [GoalEntryRecord],
                         settings: AppSettings, today: LocalDate) -> LeftToSpend? {
         let cur = settings.currency
         let key = today.yearMonth.key
         let items = txs.filter { $0.yearMonth == key }.map(\.spendItem)
+        let average = settings.incomeType == .monthly ? nil : AverageDay.of(txs.map(\.datedItem), today: today, currency: cur)
+        let monthKnown = (average?.days ?? 0) >= 30
+        let counted = bills.filter { $0.currency == cur && !($0.isBusiness && monthKnown) }
         return compute(today: today, summary: Summaries.month(items, today.yearMonth, currency: cur),
                        plannedIncomeMinor: settings.plannedIncome,
-                       bills: bills.filter { $0.currency == cur }.map(\.plan),
-                       goals: goals.filter { $0.currency == cur }.map { $0.plan(entries) })
+                       bills: counted.map(\.plan),
+                       goals: goals.filter { $0.currency == cur }.map { $0.plan(entries) },
+                       average: average)
     }
 }
 
@@ -223,15 +252,19 @@ struct IncomeSheet: View {
 
 struct IncomeSettings: View {
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.modelContext) private var context
     @State private var editing = false
 
     var body: some View {
-        Section("Monthly income") {
-            Button { editing = true } label: {
-                LabeledContent("Income", value: settings.plannedIncome > 0 ? money(settings.plannedIncome, settings.currency) : "Not set")
+        Section("How you earn") {
+            IncomeTypeRows(selected: settings.incomeType) { Store(context: context).setIncomeType($0, settings: settings) }
+            if settings.incomeType == .monthly {
+                Button { editing = true } label: {
+                    LabeledContent("Income a month", value: settings.plannedIncome > 0 ? money(settings.plannedIncome, settings.currency) : "Not set")
+                }
+                .foregroundStyle(.primary)
+                .sheet(isPresented: $editing) { IncomeSheet() }
             }
-            .foregroundStyle(.primary)
-            .sheet(isPresented: $editing) { IncomeSheet() }
         }
     }
 }
@@ -242,7 +275,7 @@ struct ReminderSettings: View {
 
     var body: some View {
         Section {
-            Toggle("Bills due tomorrow", isOn: $settings.billReminders)
+            Toggle("Bills due tomorrow and credit book", isOn: $settings.billReminders)
             Toggle("Daily check-in", isOn: $settings.checkInReminder)
             Toggle("Weekly recap on Sunday", isOn: $settings.weeklyRecap)
         } header: {

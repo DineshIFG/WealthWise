@@ -28,9 +28,20 @@ enum ReminderScheduler {
         if settings.billReminders {
             let bills = Store(context: context).bills().sorted { $0.nextDueEpochDay < $1.nextDueEpochDay }
             // iOS keeps at most 64 pending notifications.
-            for b in bills.prefix(40) {
+            for b in bills.prefix(30) {
                 await add("bill.\(b.uid.uuidString)", on: b.nextDue.plusDays(-1), title: "Bill due tomorrow",
                           body: "\(b.name): \(money(b.amountMinor, b.currency))", open: "bills")
+            }
+        }
+
+        if settings.billReminders {
+            let entries = Store(context: context).creditEntries()
+            let people = Store(context: context).creditPeople().filter { $0.remindEpochDay != nil }
+            for p in people.prefix(20) {
+                let balance = entries.filter { $0.personUid == p.uid }.reduce(Int64(0)) { $0 + $1.amountMinor }
+                guard balance != 0, let day = p.remindEpochDay else { continue }
+                let body = balance > 0 ? "\(p.name) owes you \(money(balance, p.currency))" : "You owe \(p.name) \(money(-balance, p.currency))"
+                await add("credit.\(p.uid.uuidString)", on: LocalDate(epochDay: day), title: "Credit book", body: body, open: "credit")
             }
         }
 
@@ -50,7 +61,7 @@ enum ReminderScheduler {
                 let day = today.plusDays(n)
                 // At most one "come back" notification an evening, bills aside.
                 guard day != recapDay, settings.streak.remind(on: day) else { continue }
-                await add("checkin.\(day)", on: day, title: "Check today's spending",
+                await add("checkin.\(day)", on: day, title: settings.incomeType == .business ? "Close your day" : "Check today's spending",
                           body: "It takes a few seconds: is everything there?", open: "home")
             }
         }

@@ -10,8 +10,9 @@ public enum Source: String, Codable, Sendable {
 /// - `spend`: normal spending (positive) or income / refund (negative).
 /// - `cashIn`: money moved into the cash wallet, e.g. an ATM withdrawal. It is not spending:
 ///   the cash payments made later from the wallet are the spending, so it is never counted twice.
+/// - `drawing`: money the owner takes home from the business. Neither a business cost nor income.
 public enum TxKind: String, Codable, Sendable, CaseIterable {
-    case spend = "SPEND", cashIn = "CASH_IN"
+    case spend = "SPEND", cashIn = "CASH_IN", drawing = "DRAWING"
 
     public static func parse(_ raw: String?) -> TxKind? {
         guard let r = raw?.trimmingCharacters(in: .whitespaces).uppercased() else { return nil }
@@ -26,6 +27,16 @@ public enum Wallet: String, Codable, Sendable, CaseIterable {
     public static func parse(_ raw: String?) -> Wallet? {
         guard let r = raw?.trimmingCharacters(in: .whitespaces).uppercased() else { return nil }
         return Wallet(rawValue: r)
+    }
+}
+
+/// Whose money it is: the household's, or the user's own small business.
+public enum Purpose: String, Codable, Sendable, CaseIterable {
+    case personal = "PERSONAL", business = "BUSINESS"
+
+    public static func parse(_ raw: String?) -> Purpose? {
+        guard let r = raw?.trimmingCharacters(in: .whitespaces).uppercased() else { return nil }
+        return Purpose(rawValue: r)
     }
 }
 
@@ -400,16 +411,20 @@ public struct ParsedTransaction: Hashable, Sendable {
     public var account: String?
     /// RFC 822 Message-ID, so the same alert sent to two connected inboxes is stored once.
     public var fingerprint: String?
+    /// nil lets the app decide (the merchant's rule, otherwise personal).
+    public var purpose: Purpose?
 
     public init(
         date: LocalDate, amount: Money, merchant: String, category: String? = nil, source: Source,
         sourceName: String? = nil, externalId: String? = nil, description: String? = nil,
-        kind: TxKind? = nil, wallet: Wallet = .bank, account: String? = nil, fingerprint: String? = nil
+        kind: TxKind? = nil, wallet: Wallet = .bank, account: String? = nil, fingerprint: String? = nil,
+        purpose: Purpose? = nil
     ) {
         self.kind = kind
         self.wallet = wallet
         self.account = account
         self.fingerprint = fingerprint
+        self.purpose = purpose
         self.date = date
         self.amount = amount
         self.merchant = merchant

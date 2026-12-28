@@ -120,7 +120,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Columns: date, amount, currency, merchant, category, source, message_id, description (optional: kind, wallet, email_account). Rows already imported are skipped.")
+                    Text("Columns: date, amount, currency, merchant, category, source, message_id, description (optional: kind, wallet, email_account, purpose). Rows already imported are skipped.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Choose CSV file") { importing = true }
                 } header: { Text("Import CSV") }
@@ -138,7 +138,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Backup")
                 } footer: {
-                    Text("Save the file in Files or iCloud Drive. Import it again with Choose CSV file if you ever reinstall the app.")
+                    Text("Save the file in Files or iCloud Drive. Import it again with Choose CSV file if you ever reinstall the app. Goals, bills, budgets and the credit book are not in this file yet.")
                 }
 
                 Section("Add a category") {
@@ -310,7 +310,7 @@ struct SettingsView: View {
         let rows = all.map {
             CsvExporter.Row(date: $0.date, amountMinor: $0.amountMinor, currency: $0.currency, merchant: $0.merchant,
                             category: $0.category, source: $0.sourceName, messageId: $0.externalId, description: $0.details,
-                            kind: $0.txKind, wallet: $0.txWallet, account: $0.accountEmail)
+                            kind: $0.txKind, wallet: $0.txWallet, account: $0.accountEmail, purpose: $0.txPurpose)
         }
         backup = CsvDocument(text: CsvExporter.csv(rows))
         exporting = true

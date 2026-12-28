@@ -3,19 +3,27 @@ import SwiftUI
 import WealthWiseCore
 
 enum PlanSection: String, CaseIterable, Identifiable {
-    case budgets = "Budgets", goals = "Goals", bills = "Bills"
+    case budgets = "Budgets", goals = "Goals", bills = "Bills", credit = "Credit"
     var id: String { rawValue }
 }
 
 /// Budgets, savings goals and bills: everything about the months ahead.
 struct PlanView: View {
     @EnvironmentObject private var state: AppState
+    @EnvironmentObject private var settings: AppSettings
+    @Query private var people: [CreditPersonRecord]
+
+    /// The credit book is for people paid by the day or by customers, so a salary doesn't show it.
+    private var sections: [PlanSection] {
+        let credit = settings.incomeType != .monthly || !people.isEmpty || state.planSection == .credit
+        return PlanSection.allCases.filter { $0 != .credit || credit }
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 Picker("Section", selection: $state.planSection) {
-                    ForEach(PlanSection.allCases) { s in Text(s.rawValue).tag(s) }
+                    ForEach(sections) { s in Text(s.rawValue).tag(s) }
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
@@ -24,6 +32,7 @@ struct PlanView: View {
                 case .budgets: BudgetsView()
                 case .goals: GoalsView()
                 case .bills: BillsView()
+                case .credit: CreditView()
                 }
             }
             .navigationTitle("Plan")
@@ -274,7 +283,7 @@ private struct BillRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(bill.name).fontWeight(.semibold)
                 Text(money(bill.amountMinor, bill.currency)).font(.subheadline)
-                Text("\(bill.nextDue.shortTitle), \(dueLabel(bill.nextDue, today)) · \(bill.billFrequency.label.lowercased())")
+                Text("\(bill.nextDue.shortTitle), \(dueLabel(bill.nextDue, today)) · \(bill.billFrequency.label.lowercased())\(bill.isBusiness ? " · business" : "")")
                     .font(.caption).foregroundStyle(color)
             }
             Spacer(minLength: 0)
@@ -344,6 +353,7 @@ private struct BillSheet: View {
     @State private var category = ""
     @State private var frequency: BillFrequency = .monthly
     @State private var due = Date()
+    @State private var purpose: Purpose = .personal
 
     private var minor: Int64? { parseAmountField(amount).flatMap { $0 > 0 ? $0 : nil } }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
@@ -353,6 +363,7 @@ private struct BillSheet: View {
             Form {
                 TextField("Name, for example Rent", text: $name)
                 TextField("Amount", text: $amount).keyboardType(.decimalPad)
+                if settings.incomeType == .business || purpose == .business { PurposePicker(selection: $purpose) }
                 CurrencyPicker(title: "Currency", selection: $currency)
                 CategoryPicker(title: "Category", selection: $category, categories: cats.filter { $0.name != Categorizer.income })
                 Picker("Repeats", selection: $frequency) {
@@ -389,6 +400,7 @@ private struct BillSheet: View {
             currency = bill.currency
             category = bill.category
             frequency = bill.billFrequency
+            purpose = bill.isBusiness ? .business : .personal
             due = bill.nextDue.localDate
         } else {
             currency = settings.currency
@@ -405,14 +417,17 @@ private struct BillSheet: View {
             bill.currency = currency
             bill.category = category
             bill.frequency = frequency.rawValue
+            bill.purpose = purpose.rawValue
             // Keep the original day (such as the 31st) unless the date itself was changed.
             if day != bill.nextDue {
                 bill.nextDueEpochDay = day.epochDay
                 bill.anchorDay = day.day
             }
         } else {
-            context.insert(BillRecord(name: trimmedName, amountMinor: minor, currency: currency, category: category,
-                                      frequency: frequency, nextDue: day))
+            let new = BillRecord(name: trimmedName, amountMinor: minor, currency: currency, category: category,
+                                 frequency: frequency, nextDue: day)
+            new.purpose = purpose.rawValue
+            context.insert(new)
         }
         try? context.save()
         reschedule()

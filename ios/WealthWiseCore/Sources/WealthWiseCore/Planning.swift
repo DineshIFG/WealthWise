@@ -82,6 +82,17 @@ public struct BillPlan: Hashable, Sendable {
         }
     }
 
+    /// Money to put aside each day so the bill is covered when it comes.
+    public var perDayMinor: Int64 {
+        let days: Int64
+        switch frequency {
+        case .weekly: days = 7
+        case .monthly: days = 30
+        case .yearly: days = 365
+        }
+        return (amountMinor + days - 1) / days
+    }
+
     /// Unpaid due dates up to and including `end`, overdue ones too.
     public func due(through end: LocalDate) -> [LocalDate] {
         var out: [LocalDate] = []
@@ -109,10 +120,18 @@ public struct LeftToSpend: Hashable, Sendable {
 
     /// Income is the larger of what the user expects and what has already come in, so it works from the
     /// first day of the month. Nil when there is neither.
+    ///
+    /// People without a fixed salary pass their `average` day instead: income is then what came in so far
+    /// plus an average day for each day after today.
     public static func compute(today: LocalDate, summary: MonthSummary, plannedIncomeMinor: Int64,
-                               bills: [BillPlan], goals: [GoalPlan]) -> LeftToSpend? {
+                               bills: [BillPlan], goals: [GoalPlan], average: AverageDay? = nil) -> LeftToSpend? {
         let month = today.yearMonth
-        let income = max(plannedIncomeMinor, summary.incomeMinor)
+        let income: Int64
+        if let average {
+            income = summary.incomeMinor + average.perDayMinor * Int64(month.lengthOfMonth - today.day)
+        } else {
+            income = max(plannedIncomeMinor, summary.incomeMinor)
+        }
         guard income > 0 else { return nil }
         let end = month.lastDay
         return LeftToSpend(
@@ -195,7 +214,8 @@ public struct WeeklyRecap: Hashable, Sendable {
 
     /// Nil when nothing was spent in that week.
     public static func build(_ items: [DatedItem], start: LocalDate, currency: String) -> WeeklyRecap? {
-        let spend = items.filter { $0.item.kind == .spend && $0.item.amountMinor > 0 && $0.item.currency == currency }
+        let personal = items.filter { $0.item.purpose == .personal }
+        let spend = personal.filter { $0.item.kind == .spend && $0.item.amountMinor > 0 && $0.item.currency == currency }
         let end = start.plusDays(6)
         let week = spend.filter { $0.date >= start && $0.date <= end }
         guard !week.isEmpty else { return nil }
