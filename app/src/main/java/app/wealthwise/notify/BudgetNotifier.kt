@@ -69,7 +69,7 @@ class BudgetNotifier(context: Context, private val db: AppDatabase, private val 
         val open = PendingIntent.getActivity(
             app, 0,
             Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(MainActivity.EXTRA_OPEN_BUDGETS, true),
+                .putExtra(MainActivity.EXTRA_OPEN, MainActivity.OPEN_BUDGETS),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // Lock screen shows only this, without category or amounts.

@@ -53,8 +53,8 @@ enum class Interstitial(val unitId: String) {
     /** After a cash payment or cash top-up is saved (every 2nd one). */
     PAYMENT_SAVED(BuildConfig.AD_PAYMENT_SAVED_INTERSTITIAL),
 
-    /** When the user opens the Summary tab (at most once every 10 minutes). */
-    SUMMARY_OPEN(BuildConfig.AD_SUMMARY_OPEN_INTERSTITIAL),
+    /** After the user finished the weekly recap. Uses the ad unit named ww_summary_open_interstitial in AdMob. */
+    RECAP_DONE(BuildConfig.AD_SUMMARY_OPEN_INTERSTITIAL),
 }
 
 /**
@@ -241,17 +241,13 @@ class Ads(private val app: Application) : DefaultLifecycleObserver, Application.
                 prefs.edit().putInt(K_PAYMENT_COUNT, n).apply()
                 if (n % PAYMENT_EVERY_N != 0) return loadInterstitial(p)
             }
-            Interstitial.SUMMARY_OPEN -> {
-                if (now() - prefs.getLong(K_LAST_SUMMARY, 0L) < SUMMARY_GAP) return
-            }
-            Interstitial.BUDGET_SAVED -> Unit
+            Interstitial.BUDGET_SAVED, Interstitial.RECAP_DONE -> Unit
         }
         val cached = interstitials.remove(p)
         if (cached == null || now() - cached.second >= INTERSTITIAL_TTL) return loadInterstitial(p)
         val ad = cached.first
         ad.fullScreenContentCallback = fullScreenCallback { loadInterstitial(p) }
         recordFullScreenShown()
-        if (p == Interstitial.SUMMARY_OPEN) prefs.edit().putLong(K_LAST_SUMMARY, now()).apply()
         showingFullScreen = true
         ad.show(activity)
     }
@@ -375,8 +371,6 @@ class Ads(private val app: Application) : DefaultLifecycleObserver, Application.
         const val MAX_FULL_SCREEN_PER_DAY = 8
         /** Payment-saved interstitial on every 2nd saved payment. */
         const val PAYMENT_EVERY_N = 2
-        /** Summary-open interstitial at most every 10 minutes. */
-        const val SUMMARY_GAP = 10 * MINUTE
         /** App open ad only after 30+ seconds away, and at most once an hour. */
         const val APP_OPEN_MIN_AWAY = 30_000L
         const val APP_OPEN_GAP = HOUR
@@ -390,7 +384,6 @@ class Ads(private val app: Application) : DefaultLifecycleObserver, Application.
         private const val K_AD_FREE_UNTIL = "ad_free_until"
         private const val K_LAST_FULL_SCREEN = "last_full_screen"
         private const val K_LAST_APP_OPEN = "last_app_open"
-        private const val K_LAST_SUMMARY = "last_summary_interstitial"
         private const val K_PAYMENT_COUNT = "payment_count"
         private const val K_DAY = "full_screen_day"
         private const val K_DAY_COUNT = "full_screen_day_count"

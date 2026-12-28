@@ -64,7 +64,7 @@ object CsvImporter {
                 date = date,
                 amount = Money(amount, col("currency")?.let(Currencies::normalize) ?: defaultCurrency),
                 merchant = col("merchant") ?: col("description") ?: "Unknown",
-                category = col("category"),
+                category = col("category")?.let(Categorizer::currentName),
                 source = Source.CSV,
                 sourceName = col("source"),
                 externalId = col("message_id"),

@@ -69,7 +69,7 @@ fun BudgetsScreen(vm: AppViewModel, modifier: Modifier) {
             if (budgets.isEmpty()) {
                 item {
                     Text(
-                        "No budgets yet. Tap + to set a monthly limit for a category, for example Raffles & draws.",
+                        "No budgets yet. Tap + to set a monthly limit for a category, for example Groceries.",
                         Modifier.padding(24.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -109,7 +109,7 @@ fun BudgetsScreen(vm: AppViewModel, modifier: Modifier) {
 
     editing?.let { (cat, limit) ->
         var category by remember(cat) { mutableStateOf(cat.ifEmpty { cats.firstOrNull { c -> budgets.none { it.category == c.name } && c.name != Categorizer.INCOME }?.name ?: "Other" }) }
-        var amount by remember(cat) { mutableStateOf(if (limit > 0) (limit / 100).toString() else "") }
+        var amount by remember(cat) { mutableStateOf(if (limit > 0) AmountParser.toInput(limit) else "") }
         val minor = AmountParser.toMinor(amount)
         AlertDialog(
             onDismissRequest = { editing = null },

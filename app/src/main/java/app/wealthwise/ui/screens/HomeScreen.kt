@@ -44,7 +44,10 @@ import app.wealthwise.ui.Positive
 import app.wealthwise.ui.Warning
 
 @Composable
-fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpenSettings: () -> Unit) {
+fun HomeScreen(
+    vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpenSettings: () -> Unit,
+    onOpenPlan: (PlanSection) -> Unit, onOpenRecap: () -> Unit,
+) {
     val month by vm.month.collectAsStateWithLifecycle()
     val summary by vm.summary.collectAsStateWithLifecycle()
     val txs by vm.transactions.collectAsStateWithLifecycle()
@@ -53,6 +56,7 @@ fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpe
     val cur by vm.currency.collectAsStateWithLifecycle()
     val cash by vm.cashBalances.collectAsStateWithLifecycle()
     val atmAsCash by vm.treatAtmAsCash.collectAsStateWithLifecycle()
+    val today by vm.today.collectAsStateWithLifecycle()
     var addingPayment by remember { mutableStateOf(false) }
     var addingCash by remember { mutableStateOf(false) }
     val ads = rememberAds()
@@ -72,13 +76,20 @@ fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpe
     }
 
     if (txs.isEmpty()) {
-        Column(modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Welcome to WealthWise", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(8.dp))
-            Text("Connect your Gmail inboxes, import a CSV, or add a cash payment to see your spending.", style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onOpenSettings) { Text("Connect email") }
-            TextButton(onClick = { addingPayment = true }) { Text("Add a cash payment") }
+        LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp)) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Welcome to WealthWise", style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Add a payment, connect your Gmail inboxes or import a CSV to see your spending.", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = { addingPayment = true }) { Text("Add a payment") }
+                    TextButton(onClick = onOpenSettings) { Text("Connect email") }
+                }
+            }
+            item { LeftToSpendCard(vm) }
+            item { CheckInCard(vm) { addingPayment = true } }
+            item { PlanCards(vm, onOpenPlan) }
         }
         return
     }
@@ -90,6 +101,13 @@ fun HomeScreen(vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpe
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
         item { MonthBar(month, vm::previousMonth, vm::nextMonth) }
+        // Only about now, so not shown while looking back at an older month.
+        if (month == java.time.YearMonth.from(today)) {
+            item(key = "left_to_spend") { LeftToSpendCard(vm) }
+            item(key = "check_in") { CheckInCard(vm) { addingPayment = true } }
+            item(key = "recap") { RecapCard(vm, onOpenRecap) }
+            item(key = "plan") { PlanCards(vm, onOpenPlan) }
+        }
         item {
             Card(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

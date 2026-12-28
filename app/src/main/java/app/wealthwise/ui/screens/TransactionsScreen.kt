@@ -317,9 +317,9 @@ fun AddCashDialog(appCurrency: String, onDismiss: () -> Unit, onAdd: (LocalDate,
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateButton(date: LocalDate, onChange: (LocalDate) -> Unit) {
+fun DateButton(date: LocalDate, label: String = "Date", onChange: (LocalDate) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("Date: ${date.format(DAY_FMT)}") }
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("$label: ${date.format(if (date.year == LocalDate.now().year) DAY_FMT else DAY_YEAR_FMT)}") }
     if (open) {
         val state = rememberDatePickerState(
             initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),

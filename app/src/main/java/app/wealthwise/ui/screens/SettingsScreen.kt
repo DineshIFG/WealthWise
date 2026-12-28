@@ -54,6 +54,11 @@ import java.util.Date
 
 @Composable
 fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
+    val billReminders by vm.billReminders.collectAsStateWithLifecycle()
+    val checkInReminder by vm.checkInReminder.collectAsStateWithLifecycle()
+    val recapReminder by vm.weeklyRecapReminder.collectAsStateWithLifecycle()
+    val income by vm.plannedIncome.collectAsStateWithLifecycle()
+    var editingIncome by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cur by vm.currency.collectAsStateWithLifecycle()
@@ -192,6 +197,29 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier) {
                 }
             }
         }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Reminders", style = MaterialTheme.typography.titleMedium)
+                fun turned(on: Boolean) { if (on && !notifications.allowed) notifications.request() }
+                ReminderSwitch("Bills due tomorrow", billReminders) { vm.setBillReminders(it); turned(it) }
+                ReminderSwitch("Daily check-in", checkInReminder) { vm.setCheckInReminder(it); turned(it) }
+                ReminderSwitch("Weekly recap on Sunday", recapReminder) { vm.setWeeklyRecapReminder(it); turned(it) }
+                Text(
+                    "Sent around 8 PM. The check-in reminder only comes on days you haven't checked in, and stops after a week away.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Monthly income", style = MaterialTheme.typography.titleMedium)
+                Text(if (income > 0) money(income, cur) else "Not set", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = { editingIncome = true }) { Text(if (income > 0) "Change" else "Set") }
+            }
+        }
+        if (editingIncome) IncomeDialog(income, cur, onDismiss = { editingIncome = false }) { vm.setPlannedIncome(it); editingIncome = false }
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -363,5 +391,13 @@ private fun AdsCard() {
                 TextButton(onClick = { activity?.let { ads.showPrivacyOptions(it) } }) { Text("Ad privacy choices") }
             }
         }
+    }
+}
+
+@Composable
+private fun ReminderSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

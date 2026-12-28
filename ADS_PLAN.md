@@ -13,12 +13,12 @@ the same names are the keys in `admob.properties`.
 | # | Ad unit name (AdMob) | Format to choose | Where it shows | When |
 |---|---|---|---|---|
 | 1 | `ww_home_banner` | Banner | Home tab, between "By category" and "Recent" | Only when there is data (never on the first-launch welcome screen) |
-| 2 | `ww_budgets_banner` | Banner | Budgets tab, under the last budget card | Only when at least one budget exists |
+| 2 | `ww_budgets_banner` | Banner | Plan tab, under the last budget, goal or bill card | Only when that list has at least one item |
 | 3 | `ww_summary_banner` | Banner | Summary tab, between "Categories" and "Top merchants" | When the month has spending |
 | 4 | `ww_spending_native` | Native advanced | Spending list, after the 5th transaction | When the list has 3+ rows |
 | 5 | `ww_budget_saved_interstitial` | Interstitial | Full screen, right after a **new** budget is saved | Caps below |
 | 6 | `ww_payment_saved_interstitial` | Interstitial | Full screen, after a cash payment / "Add cash" is saved | Every 2nd save + caps below |
-| 7 | `ww_summary_open_interstitial` | Interstitial | Full screen, when the user opens the Summary tab | Max once per 10 min + caps below |
+| 7 | `ww_summary_open_interstitial` | Interstitial | Full screen, after the last page of the weekly recap, once it is closed (the unit keeps its old AdMob name) | Caps below |
 | 8 | `ww_app_open` | App open | Full screen, when the user comes back to the app | After 30+ s away, max once per hour + caps below |
 | 9 | `ww_rewarded_ad_free` | Rewarded | Settings → Ads → "Watch a short video: no ads for 24 hours" | Only when the user taps it |
 
@@ -35,7 +35,7 @@ in `admob.properties` at the repo root. They are not secret (every installed app
 ## 2. Why earnings should be good
 
 Rough order of what pays most per view: **rewarded > interstitial > app open > native > banner**.
-- Three interstitial placements at natural breaks (after finishing a task, when changing page) plus an
+- Three interstitial placements at natural breaks (after finishing a task) plus an
   app open ad give most of the revenue. A shared cap keeps them from becoming annoying, which is what
   makes people uninstall or leave 1-star reviews (lost users earn nothing).
 - Native in the Spending list gets far more attention and clicks than a banner at the same spot.
@@ -60,7 +60,8 @@ Shared by **all full-screen ads** (interstitials + app open):
 Per placement:
 - Budget saved: only for a **new** budget, after the dialog has closed and the budget is saved.
 - Payment saved: every **2nd** saved payment / cash top-up, after the dialog closed.
-- Summary open: at most every **10 minutes**; shown as the tab opens, before the Summary screen.
+- Weekly recap: only after the user taps **Done** on the last page, never when they close it early.
+- Never when changing tabs: Google Play forbids full-screen ads that appear when the user has chosen to do something else.
 - App open: only on returning after **30+ seconds** away, at most **once an hour**, never on cold
   start, never when coming back from tapping an ad, never on the **Settings** tab (that is where the
   Gmail sign-in, Google consent screen and file pickers return to).

@@ -5,15 +5,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -21,7 +26,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +53,7 @@ import java.time.format.DateTimeFormatter
 
 val MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
 val DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM")
+val DAY_YEAR_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy")
 
 fun money(minor: Long, currency: String) = Money.format(minor, currency)
 
@@ -108,24 +116,36 @@ fun TransactionRow(t: TransactionEntity, categories: List<CategoryEntity>, onCli
     )
 }
 
-/** Drop-down of the supported currencies. */
+/** Opens a searchable list of the world's currencies. */
 @Composable
 fun CurrencyPicker(selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            val name = Currencies.info(selected)?.name
-            Text(if (name != null) "$selected · $name" else selected, modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Currencies.all.forEach { c ->
-                DropdownMenuItem(
-                    text = { Text("${c.code} · ${c.name}") },
-                    onClick = { onSelect(c.code); open = false },
-                )
-            }
-        }
+    OutlinedButton(onClick = { open = true }, modifier = modifier.fillMaxWidth()) {
+        val name = Currencies.info(selected)?.name
+        Text(if (name != null) "$selected · $name" else selected, modifier = Modifier.weight(1f))
+        Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+    }
+    if (open) {
+        var query by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("Currency") },
+            text = {
+                Column {
+                    OutlinedTextField(query, { query = it }, placeholder = { Text("Search, for example rupee") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    LazyColumn(Modifier.fillMaxWidth().height(320.dp)) {
+                        items(Currencies.search(query), key = { it.code }) { c ->
+                            Text(
+                                "${c.code} · ${c.name}",
+                                Modifier.fillMaxWidth().clickableRow { onSelect(c.code); open = false }.padding(vertical = 12.dp),
+                                fontWeight = if (c.code == selected) FontWeight.Bold else null,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+        )
     }
 }
 
