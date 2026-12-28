@@ -457,7 +457,6 @@ private struct ActivityView: UIViewControllerRepresentable {
 }
 
 /// The business report as an A4 PDF, made on the phone.
-@MainActor
 enum ReportPdf {
     private static let page = CGRect(x: 0, y: 0, width: 595, height: 842)
     private static let margin: CGFloat = 48

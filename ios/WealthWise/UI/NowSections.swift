@@ -176,6 +176,7 @@ struct NowSections: View {
 extension LeftToSpend {
     /// This month's figure from the stored records. Goals and bills in other currencies are left out, and so are
     /// business bills once the average day has had a month to include them as costs.
+    @MainActor
     static func current(txs: [TxRecord], bills: [BillRecord], goals: [GoalRecord], entries: [GoalEntryRecord],
                         settings: AppSettings, today: LocalDate) -> LeftToSpend? {
         let cur = settings.currency
