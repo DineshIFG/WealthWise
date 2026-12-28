@@ -27,7 +27,7 @@ struct GmailSync {
             if known.contains(id) { skipped += 1; continue }
             onProgress("\(email): reading email \(i + 1) of \(ids.count)")
             let msg = try await client.message(id)
-            if var tx = EmailParsers.parse(msg) {
+            if var tx = EmailParsers.parse(msg, appCurrency: settings.currency) {
                 tx.account = email
                 tx.fingerprint = msg.rfcMessageId
                 parsed.append(tx)

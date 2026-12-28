@@ -39,6 +39,16 @@ extension LocalDate {
     }
 }
 
+extension LocalDate {
+    /// The start of this day on the phone's clock, for date pickers and notifications.
+    var localDate: Date {
+        Calendar.current.date(from: DateComponents(year: year, month: month, day: day)) ?? Date()
+    }
+
+    /// "8 Dec 2026"
+    var longTitle: String { localDate.formatted(.dateTime.day().month(.abbreviated).year()) }
+}
+
 struct MonthBar: View {
     @EnvironmentObject private var state: AppState
 
@@ -92,16 +102,42 @@ struct TransactionRow: View {
     }
 }
 
-/// Picker of the supported currencies.
+/// Opens a searchable list of the world's currencies.
 struct CurrencyPicker: View {
     let title: String
     @Binding var selection: String
 
     var body: some View {
-        Picker(title, selection: $selection) {
-            ForEach(Currencies.all) { c in Text("\(c.code) · \(c.name)").tag(c.code) }
-            if Currencies.info(selection) == nil { Text(selection).tag(selection) }
+        NavigationLink {
+            CurrencyList(selection: $selection)
+        } label: {
+            LabeledContent(title, value: Currencies.info(selection).map { "\($0.code) · \($0.name)" } ?? selection)
         }
+    }
+}
+
+private struct CurrencyList: View {
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        List(Currencies.search(query)) { c in
+            Button {
+                selection = c.code
+                dismiss()
+            } label: {
+                HStack {
+                    Text("\(c.code) · \(c.name)")
+                    Spacer()
+                    if c.code == selection { Image(systemName: "checkmark") }
+                }
+            }
+            .foregroundStyle(.primary)
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search, for example rupee")
+        .navigationTitle("Currency")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

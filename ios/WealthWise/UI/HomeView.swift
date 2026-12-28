@@ -15,7 +15,14 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if txs.isEmpty { welcome } else { content }
+                if txs.isEmpty {
+                    List {
+                        welcome
+                        NowSections { addingPayment = true }
+                    }
+                } else {
+                    content
+                }
             }
             .navigationTitle("WealthWise")
             .sheet(isPresented: $addingPayment) { AddPaymentSheet(cats: cats) }
@@ -26,12 +33,13 @@ struct HomeView: View {
     private var welcome: some View {
         VStack(spacing: 12) {
             Text("Welcome to WealthWise").font(.title2.bold())
-            Text("Connect your Gmail inboxes, import a CSV, or add a cash payment to see your spending.")
+            Text("Add a payment, connect your Gmail inboxes or import a CSV to see your spending.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Connect email") { state.tab = .settings }.buttonStyle(.borderedProminent)
-            Button("Add a cash payment") { addingPayment = true }
+            Button("Add a payment") { addingPayment = true }.buttonStyle(.borderedProminent)
+            Button("Connect email") { state.tab = .settings }.buttonStyle(.borderless)
         }
-        .padding(32)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
     }
 
     /// Cash in hand: withdrawals and cash added, minus cash payments.
@@ -75,6 +83,8 @@ struct HomeView: View {
 
         return List {
             MonthBar()
+            // Only about now, so not shown while looking back at an older month.
+            if state.month == state.today.yearMonth { NowSections { addingPayment = true } }
             Section {
                 HStack(spacing: 16) {
                     ZStack {

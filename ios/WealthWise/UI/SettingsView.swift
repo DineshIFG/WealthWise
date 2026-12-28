@@ -91,6 +91,9 @@ struct SettingsView: View {
                     Text("A notification when a category reaches 80% of its monthly budget and again when it goes over, once each per month. Checked after each Gmail sync and each payment you add. With previews hidden, the lock screen only shows \"Budget alert\".")
                 }
 
+                ReminderSettings()
+                IncomeSettings()
+
                 Section {
                     Toggle("ATM withdrawals go to the cash wallet", isOn: Binding(
                         get: { settings.treatAtmAsCash },
@@ -250,11 +253,18 @@ struct SettingsView: View {
         guard code != settings.currency, !code.isEmpty else { return }
         let n = Store(context: context).count(inCurrency: settings.currency)
         if n == 0 {
+            // Nothing recorded yet, so goals and bills set up so far move along.
+            let old = settings.currency
             settings.setCurrency(code)
+            Store(context: context).relabelCurrency(from: old, to: settings.currency)
         } else {
             pendingCount = n
             pendingCurrency = code
-            showCurrency = true
+            // The currency list is still closing; iOS drops a dialog shown during that animation.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(700))
+                showCurrency = true
+            }
         }
     }
 

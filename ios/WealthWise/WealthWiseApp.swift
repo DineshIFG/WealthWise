@@ -20,7 +20,8 @@ struct WealthWiseApp: App {
     // New properties all have defaults, so SwiftData migrates stores from older versions by itself;
     // Store.runMigrations then fixes up the data.
     static let container = try! ModelContainer(for: TxRecord.self, CategoryRecord.self, BudgetRecord.self, MerchantRule.self,
-                                               EmailAccountRecord.self)
+                                               EmailAccountRecord.self,
+                                               GoalRecord.self, GoalEntryRecord.self, BillRecord.self)
 
     var body: some Scene {
         WindowGroup {
@@ -32,8 +33,15 @@ struct WealthWiseApp: App {
         .modelContainer(Self.container)
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: Task { await autoSync() }
-            case .background: Self.scheduleBackgroundSync()
+            case .active:
+                state.today = LocalDate.today()
+                Task {
+                    await autoSync()
+                    await ReminderScheduler.refresh(context: Self.container.mainContext, settings: settings)
+                }
+            case .background:
+                Self.scheduleBackgroundSync()
+                Task { await ReminderScheduler.refresh(context: Self.container.mainContext, settings: settings) }
             default: break
             }
         }
@@ -71,11 +79,15 @@ struct WealthWiseApp: App {
 @MainActor
 final class AppState: ObservableObject {
     @Published var month = YearMonth.now()
+    /// Refreshed each time the app becomes active, so the screens are right after midnight.
+    @Published var today = LocalDate.today()
     @Published var status: String?
     @Published var syncing = false
     @Published var tab: Tab = .home
+    @Published var planSection: PlanSection = .budgets
+    @Published var showRecap = false
 
-    enum Tab: Hashable { case home, spending, budgets, summary, settings }
+    enum Tab: Hashable { case home, spending, plan, summary, settings }
 
     func previousMonth() { month = month.minusMonths(1) }
     func nextMonth() { if month < YearMonth.now() { month = month.plusMonths(1) } }
@@ -83,6 +95,7 @@ final class AppState: ObservableObject {
 
 struct ContentView: View {
     @EnvironmentObject private var state: AppState
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.modelContext) private var context
     @ObservedObject private var notifications = NotificationDelegate.shared
 
@@ -90,7 +103,7 @@ struct ContentView: View {
         TabView(selection: $state.tab) {
             HomeView().tabItem { Label("Home", systemImage: "house") }.tag(AppState.Tab.home)
             TransactionsView().tabItem { Label("Spending", systemImage: "list.bullet") }.tag(AppState.Tab.spending)
-            BudgetsView().tabItem { Label("Budgets", systemImage: "chart.bar") }.tag(AppState.Tab.budgets)
+            PlanView().tabItem { Label("Plan", systemImage: "chart.bar") }.tag(AppState.Tab.plan)
             SummaryView().tabItem { Label("Summary", systemImage: "chart.pie") }.tag(AppState.Tab.summary)
             SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(AppState.Tab.settings)
         }
@@ -99,12 +112,19 @@ struct ContentView: View {
             store.ensureSeeded()
             store.runMigrations(settings: AppSettings.shared)
         }
-        // A budget alert was tapped: show this month's budgets.
-        .onChange(of: notifications.openBudgets, initial: true) { _, open in
-            guard open else { return }
+        .fullScreenCover(isPresented: Binding(get: { !settings.setupDone }, set: { _ in })) { SetupView() }
+        .sheet(isPresented: $state.showRecap) { RecapView() }
+        // A notification was tapped.
+        .onChange(of: notifications.open, initial: true) { _, open in
+            guard let open else { return }
             state.month = YearMonth.now()
-            state.tab = .budgets
-            notifications.openBudgets = false
+            switch open {
+            case "budgets": state.planSection = .budgets; state.tab = .plan
+            case "bills": state.planSection = .bills; state.tab = .plan
+            case "recap": state.tab = .home; state.showRecap = true
+            default: state.tab = .home
+            }
+            notifications.open = nil
         }
     }
 }

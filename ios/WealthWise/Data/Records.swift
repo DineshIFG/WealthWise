@@ -121,7 +121,79 @@ final class EmailAccountRecord {
     }
 }
 
+/// Something the user saves for. The money saved is the sum of its GoalEntryRecord rows.
+@Model
+final class GoalRecord {
+    var uid: UUID
+    var name: String
+    var targetMinor: Int64
+    var currency: String
+    var targetEpochDay: Int?
+    var createdAt: Date
+
+    init(name: String, targetMinor: Int64, currency: String, targetEpochDay: Int?) {
+        uid = UUID()
+        self.name = name
+        self.targetMinor = targetMinor
+        self.currency = currency
+        self.targetEpochDay = targetEpochDay
+        createdAt = Date()
+    }
+
+    func plan(_ entries: [GoalEntryRecord]) -> GoalPlan {
+        let mine = entries.filter { $0.goalUid == uid }
+        return GoalPlan(targetMinor: targetMinor, targetDate: targetEpochDay.map { LocalDate(epochDay: $0) },
+                        entries: mine.map { GoalDeposit(LocalDate(epochDay: $0.epochDay), $0.amountMinor) })
+    }
+}
+
+/// Money put into a goal, or taken out of it (negative). Not spending.
+@Model
+final class GoalEntryRecord {
+    var goalUid: UUID
+    var epochDay: Int
+    var amountMinor: Int64
+
+    init(goalUid: UUID, date: LocalDate, amountMinor: Int64) {
+        self.goalUid = goalUid
+        epochDay = date.epochDay
+        self.amountMinor = amountMinor
+    }
+}
+
+/// A bill or subscription that comes back every week, month or year.
+@Model
+final class BillRecord {
+    var uid: UUID
+    var name: String
+    var amountMinor: Int64
+    var currency: String
+    var category: String
+    /// A BillFrequency raw value.
+    var frequency: String
+    var nextDueEpochDay: Int
+    /// Day of the month the user chose, kept so the 31st survives shorter months.
+    var anchorDay: Int
+
+    init(name: String, amountMinor: Int64, currency: String, category: String, frequency: BillFrequency, nextDue: LocalDate) {
+        uid = UUID()
+        self.name = name
+        self.amountMinor = amountMinor
+        self.currency = currency
+        self.category = category
+        self.frequency = frequency.rawValue
+        nextDueEpochDay = nextDue.epochDay
+        anchorDay = nextDue.day
+    }
+
+    var nextDue: LocalDate { LocalDate(epochDay: nextDueEpochDay) }
+    var billFrequency: BillFrequency { BillFrequency(rawValue: frequency) ?? .monthly }
+    var plan: BillPlan { BillPlan(amountMinor: amountMinor, nextDue: nextDue, frequency: billFrequency, anchorDay: anchorDay) }
+}
+
 extension TxRecord {
+    var datedItem: DatedItem { DatedItem(date, spendItem) }
+
     var spendItem: SpendItem {
         SpendItem(month: month, category: category, merchant: merchant, amountMinor: amountMinor,
                   currency: currency, kind: txKind, wallet: txWallet)

@@ -28,7 +28,7 @@ public struct EmiratesNbdParser: EmailTransactionParser {
 
     public func matches(_ email: EmailMessage) -> Bool { email.from.lowercased().contains("emiratesnbd.com") }
 
-    public func parse(_ email: EmailMessage) -> ParsedTransaction? {
+    public func parse(_ email: EmailMessage, appCurrency: String) -> ParsedTransaction? {
         let from = email.from.lowercased()
         let text = "\(email.subject)\n\(email.body)"
         let lower = text.lowercased()
@@ -49,7 +49,7 @@ public struct EmiratesNbdParser: EmailTransactionParser {
         } else if credited {
             kind = ("Instant transfer in", Categorizer.income)
         } else if lower.contains("directremit") {
-            kind = ("DirectRemit to Sri Lanka", Categorizer.remittance)
+            kind = ("DirectRemit", Categorizer.remittance)
         } else if lower.contains("telegraphic") || lower.contains("local bank transfer") {
             kind = ("Local bank transfer", "Transfers")
         } else if lower.contains("deducted") || lower.contains("debited") {
@@ -104,7 +104,7 @@ public struct DreamDubaiParser: EmailTransactionParser {
 
     public func matches(_ email: EmailMessage) -> Bool { email.from.lowercased().contains("dreamdubai.com") }
 
-    public func parse(_ email: EmailMessage) -> ParsedTransaction? {
+    public func parse(_ email: EmailMessage, appCurrency: String) -> ParsedTransaction? {
         if !email.subject.lowercased().contains("order") { return nil }
         guard let amount = Self.totalRe.findAll(email.body).last?.group(1).flatMap(AmountParser.toMinor) else { return nil }
         var date = email.date

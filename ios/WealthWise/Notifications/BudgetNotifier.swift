@@ -15,7 +15,7 @@ enum BudgetNotifier {
     static func registerCategory() {
         let category = UNNotificationCategory(identifier: categoryId, actions: [], intentIdentifiers: [],
                                               hiddenPreviewsBodyPlaceholder: BudgetAlerts.publicTitle, options: [])
-        UNUserNotificationCenter.current().setNotificationCategories([category])
+        UNUserNotificationCenter.current().setNotificationCategories([category, ReminderScheduler.category])
     }
 
     static func status() async -> UNAuthorizationStatus {
@@ -75,12 +75,12 @@ enum BudgetNotifier {
     }
 }
 
-/// Shows budget alerts while the app is open, and opens the Budgets tab when one is tapped.
+/// Shows notifications while the app is open, and opens the right screen when one is tapped.
 final class NotificationDelegate: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationDelegate()
 
-    /// Set when the user taps a budget alert.
-    @Published var openBudgets = false
+    /// Set when the user taps a notification: "budgets", "bills", "recap" or "home".
+    @Published var open: String?
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -91,7 +91,7 @@ final class NotificationDelegate: NSObject, ObservableObject, UNUserNotification
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let open = response.notification.request.content.userInfo["open"] as? String
         Task { @MainActor in
-            if open == "budgets" { self.openBudgets = true }
+            if let open { self.open = open }
             completionHandler()
         }
     }

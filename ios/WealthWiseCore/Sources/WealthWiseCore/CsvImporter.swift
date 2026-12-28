@@ -55,7 +55,7 @@ public enum CsvImporter {
                 date: date,
                 amount: Money(amount, col("currency").flatMap(Currencies.normalize) ?? defaultCurrency),
                 merchant: col("merchant") ?? col("description") ?? "Unknown",
-                category: col("category"),
+                category: col("category").map(Categorizer.currentName),
                 source: .csv,
                 sourceName: col("source"),
                 externalId: col("message_id"),

@@ -44,22 +44,187 @@ public enum Currencies {
         }
     }
 
+    /// Every currency in everyday use, by code (same list as Android).
     public static let all: [Info] = [
-        Info("AED", "UAE dirham"), Info("LKR", "Sri Lankan rupee"), Info("USD", "US dollar"), Info("EUR", "Euro"),
-        Info("GBP", "British pound"), Info("INR", "Indian rupee"), Info("SAR", "Saudi riyal"), Info("QAR", "Qatari riyal"),
-        Info("OMR", "Omani rial"), Info("KWD", "Kuwaiti dinar"), Info("BHD", "Bahraini dinar"), Info("PKR", "Pakistani rupee"),
-        Info("BDT", "Bangladeshi taka"), Info("NPR", "Nepalese rupee"), Info("MVR", "Maldivian rufiyaa"),
-        Info("PHP", "Philippine peso"), Info("SGD", "Singapore dollar"), Info("MYR", "Malaysian ringgit"),
-        Info("THB", "Thai baht"), Info("CNY", "Chinese yuan"), Info("JPY", "Japanese yen", 0),
-        Info("KRW", "South Korean won", 0), Info("AUD", "Australian dollar"), Info("NZD", "New Zealand dollar"),
-        Info("CAD", "Canadian dollar"), Info("CHF", "Swiss franc"), Info("ZAR", "South African rand"),
+        Info("AED", "UAE dirham"),
+        Info("AFN", "Afghan afghani"),
+        Info("ALL", "Albanian lek"),
+        Info("AMD", "Armenian dram"),
+        Info("ANG", "Netherlands Antillean guilder"),
+        Info("AOA", "Angolan kwanza"),
+        Info("ARS", "Argentine peso"),
+        Info("AUD", "Australian dollar"),
+        Info("AWG", "Aruban florin"),
+        Info("AZN", "Azerbaijani manat"),
+        Info("BAM", "Bosnian convertible mark"),
+        Info("BBD", "Barbadian dollar"),
+        Info("BDT", "Bangladeshi taka"),
+        Info("BHD", "Bahraini dinar"),
+        Info("BIF", "Burundian franc", 0),
+        Info("BMD", "Bermudian dollar"),
+        Info("BND", "Brunei dollar"),
+        Info("BOB", "Bolivian boliviano"),
+        Info("BRL", "Brazilian real"),
+        Info("BSD", "Bahamian dollar"),
+        Info("BTN", "Bhutanese ngultrum"),
+        Info("BWP", "Botswana pula"),
+        Info("BYN", "Belarusian ruble"),
+        Info("BZD", "Belize dollar"),
+        Info("CAD", "Canadian dollar"),
+        Info("CDF", "Congolese franc"),
+        Info("CHF", "Swiss franc"),
+        Info("CLP", "Chilean peso", 0),
+        Info("CNY", "Chinese yuan"),
+        Info("COP", "Colombian peso"),
+        Info("CRC", "Costa Rican colon"),
+        Info("CUP", "Cuban peso"),
+        Info("CVE", "Cape Verdean escudo"),
+        Info("CZK", "Czech koruna"),
+        Info("DJF", "Djiboutian franc", 0),
+        Info("DKK", "Danish krone"),
+        Info("DOP", "Dominican peso"),
+        Info("DZD", "Algerian dinar"),
         Info("EGP", "Egyptian pound"),
+        Info("ERN", "Eritrean nakfa"),
+        Info("ETB", "Ethiopian birr"),
+        Info("EUR", "Euro"),
+        Info("FJD", "Fijian dollar"),
+        Info("FKP", "Falkland Islands pound"),
+        Info("GBP", "British pound"),
+        Info("GEL", "Georgian lari"),
+        Info("GHS", "Ghanaian cedi"),
+        Info("GIP", "Gibraltar pound"),
+        Info("GMD", "Gambian dalasi"),
+        Info("GNF", "Guinean franc", 0),
+        Info("GTQ", "Guatemalan quetzal"),
+        Info("GYD", "Guyanese dollar"),
+        Info("HKD", "Hong Kong dollar"),
+        Info("HNL", "Honduran lempira"),
+        Info("HTG", "Haitian gourde"),
+        Info("HUF", "Hungarian forint"),
+        Info("IDR", "Indonesian rupiah"),
+        Info("ILS", "Israeli shekel"),
+        Info("INR", "Indian rupee"),
+        Info("IQD", "Iraqi dinar"),
+        Info("IRR", "Iranian rial"),
+        Info("ISK", "Icelandic krona", 0),
+        Info("JMD", "Jamaican dollar"),
+        Info("JOD", "Jordanian dinar"),
+        Info("JPY", "Japanese yen", 0),
+        Info("KES", "Kenyan shilling"),
+        Info("KGS", "Kyrgyz som"),
+        Info("KHR", "Cambodian riel"),
+        Info("KMF", "Comorian franc", 0),
+        Info("KPW", "North Korean won"),
+        Info("KRW", "South Korean won", 0),
+        Info("KWD", "Kuwaiti dinar"),
+        Info("KYD", "Cayman Islands dollar"),
+        Info("KZT", "Kazakhstani tenge"),
+        Info("LAK", "Lao kip"),
+        Info("LBP", "Lebanese pound"),
+        Info("LKR", "Sri Lankan rupee"),
+        Info("LRD", "Liberian dollar"),
+        Info("LSL", "Lesotho loti"),
+        Info("LYD", "Libyan dinar"),
+        Info("MAD", "Moroccan dirham"),
+        Info("MDL", "Moldovan leu"),
+        Info("MGA", "Malagasy ariary"),
+        Info("MKD", "Macedonian denar"),
+        Info("MMK", "Myanmar kyat"),
+        Info("MNT", "Mongolian tugrik"),
+        Info("MOP", "Macanese pataca"),
+        Info("MRU", "Mauritanian ouguiya"),
+        Info("MUR", "Mauritian rupee"),
+        Info("MVR", "Maldivian rufiyaa"),
+        Info("MWK", "Malawian kwacha"),
+        Info("MXN", "Mexican peso"),
+        Info("MYR", "Malaysian ringgit"),
+        Info("MZN", "Mozambican metical"),
+        Info("NAD", "Namibian dollar"),
+        Info("NGN", "Nigerian naira"),
+        Info("NIO", "Nicaraguan cordoba"),
+        Info("NOK", "Norwegian krone"),
+        Info("NPR", "Nepalese rupee"),
+        Info("NZD", "New Zealand dollar"),
+        Info("OMR", "Omani rial"),
+        Info("PAB", "Panamanian balboa"),
+        Info("PEN", "Peruvian sol"),
+        Info("PGK", "Papua New Guinean kina"),
+        Info("PHP", "Philippine peso"),
+        Info("PKR", "Pakistani rupee"),
+        Info("PLN", "Polish zloty"),
+        Info("PYG", "Paraguayan guarani", 0),
+        Info("QAR", "Qatari riyal"),
+        Info("RON", "Romanian leu"),
+        Info("RSD", "Serbian dinar"),
+        Info("RUB", "Russian ruble"),
+        Info("RWF", "Rwandan franc", 0),
+        Info("SAR", "Saudi riyal"),
+        Info("SBD", "Solomon Islands dollar"),
+        Info("SCR", "Seychellois rupee"),
+        Info("SDG", "Sudanese pound"),
+        Info("SEK", "Swedish krona"),
+        Info("SGD", "Singapore dollar"),
+        Info("SHP", "Saint Helena pound"),
+        Info("SLE", "Sierra Leonean leone"),
+        Info("SOS", "Somali shilling"),
+        Info("SRD", "Surinamese dollar"),
+        Info("SSP", "South Sudanese pound"),
+        Info("STN", "Sao Tome dobra"),
+        Info("SYP", "Syrian pound"),
+        Info("SZL", "Swazi lilangeni"),
+        Info("THB", "Thai baht"),
+        Info("TJS", "Tajikistani somoni"),
+        Info("TMT", "Turkmenistani manat"),
+        Info("TND", "Tunisian dinar"),
+        Info("TOP", "Tongan paanga"),
+        Info("TRY", "Turkish lira"),
+        Info("TTD", "Trinidad and Tobago dollar"),
+        Info("TWD", "New Taiwan dollar"),
+        Info("TZS", "Tanzanian shilling"),
+        Info("UAH", "Ukrainian hryvnia"),
+        Info("UGX", "Ugandan shilling", 0),
+        Info("USD", "US dollar"),
+        Info("UYU", "Uruguayan peso"),
+        Info("UZS", "Uzbekistani som"),
+        Info("VES", "Venezuelan bolivar"),
+        Info("VND", "Vietnamese dong", 0),
+        Info("VUV", "Vanuatu vatu", 0),
+        Info("WST", "Samoan tala"),
+        Info("XAF", "Central African CFA franc", 0),
+        Info("XCD", "East Caribbean dollar"),
+        Info("XOF", "West African CFA franc", 0),
+        Info("XPF", "CFP franc", 0),
+        Info("YER", "Yemeni rial"),
+        Info("ZAR", "South African rand"),
+        Info("ZMW", "Zambian kwacha"),
     ]
 
-    public static func info(_ code: String) -> Info? { all.first { $0.code == code.uppercased() } }
+    private static let byCode = Dictionary(uniqueKeysWithValues: all.map { ($0.code, $0) })
+
+    public static func info(_ code: String) -> Info? { byCode[code.uppercased()] }
 
     /// Decimals to show: 0 for currencies like JPY, otherwise 2. Unknown codes use 2.
     public static func decimals(_ code: String) -> Int { info(code)?.decimals ?? 2 }
+
+    /// Currencies whose amounts are written with three decimals, so "KWD 12.500" is twelve and a half.
+    private static let threeDecimals: Set<String> = ["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]
+
+    public static func usesThreeDecimals(_ code: String) -> Bool { threeDecimals.contains(code.uppercased()) }
+
+    /// The currency of a country (ISO 3166 code such as "LK"), or nil when unknown.
+    public static func forCountry(_ country: String?) -> String? {
+        guard let country, country.count == 2 else { return nil }
+        guard let code = Locale(identifier: "en_\(country.uppercased())").currency?.identifier.uppercased() else { return nil }
+        return info(code) == nil ? nil : code
+    }
+
+    /// For the picker: matches the code or any part of the name ("rupee", "sri", "LKR").
+    public static func search(_ query: String) -> [Info] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        if q.isEmpty { return all }
+        return all.filter { $0.code.lowercased().hasPrefix(q) || $0.name.lowercased().contains(q) }
+    }
 
     /// A 3-letter ISO code, or nil.
     public static func normalize(_ raw: String) -> String? {
@@ -122,6 +287,11 @@ public struct LocalDate: Hashable, Comparable, Codable, Sendable, CustomStringCo
 
     public func plusDays(_ n: Int) -> LocalDate { LocalDate(epochDay: epochDay + n) }
 
+    /// Monday of this day's week.
+    public var monday: LocalDate { plusDays(-(((epochDay + 3) % 7 + 7) % 7)) }
+
+    public var isSunday: Bool { plusDays(-6) == monday }
+
     public func minusMonths(_ n: Int) -> LocalDate {
         let ym = yearMonth.minusMonths(n)
         return LocalDate(ym.year, ym.month, min(day, ym.lengthOfMonth))
@@ -165,6 +335,11 @@ public struct YearMonth: Hashable, Comparable, Codable, Sendable, CustomStringCo
         let d = LocalDate.calendar.date(from: c)!
         return LocalDate.calendar.range(of: .day, in: .month, for: d)!.count
     }
+
+    public var lastDay: LocalDate { LocalDate(year, month, lengthOfMonth) }
+
+    /// The given day, or the last day of a shorter month.
+    public func atDay(_ day: Int) -> LocalDate { LocalDate(year, month, min(max(day, 1), lengthOfMonth)) }
 
     public static func < (a: YearMonth, b: YearMonth) -> Bool { a.key < b.key }
 

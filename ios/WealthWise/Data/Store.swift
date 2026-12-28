@@ -117,6 +117,49 @@ struct Store {
     func relabelCurrency(from: String, to: String) {
         let rows = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.currency == from }))) ?? []
         for t in rows { t.currency = to }
+        for g in goals() where g.currency == from { g.currency = to }
+        for b in bills() where b.currency == from { b.currency = to }
+        try? context.save()
+    }
+
+    // MARK: Goals and bills
+
+    func goals() -> [GoalRecord] { (try? context.fetch(FetchDescriptor<GoalRecord>())) ?? [] }
+
+    func bills() -> [BillRecord] { (try? context.fetch(FetchDescriptor<BillRecord>())) ?? [] }
+
+    func addGoal(name: String, targetMinor: Int64, currency: String, targetDate: LocalDate?) {
+        context.insert(GoalRecord(name: name.trimmingCharacters(in: .whitespaces), targetMinor: targetMinor, currency: currency,
+                                  targetEpochDay: targetDate?.epochDay))
+        try? context.save()
+    }
+
+    /// Puts money into a goal; a negative amount takes it out.
+    func addToGoal(_ g: GoalRecord, amountMinor: Int64) {
+        context.insert(GoalEntryRecord(goalUid: g.uid, date: LocalDate.today(), amountMinor: amountMinor))
+        try? context.save()
+    }
+
+    func deleteGoal(_ g: GoalRecord) {
+        let id = g.uid
+        let entries = (try? context.fetch(FetchDescriptor<GoalEntryRecord>())) ?? []
+        for e in entries where e.goalUid == id { context.delete(e) }
+        context.delete(g)
+        try? context.save()
+    }
+
+    /// Moves the bill to its next due date. With `recordFrom`, the payment is also added as spending from that wallet.
+    func payBill(_ b: BillRecord, recordFrom: Wallet?) {
+        if let wallet = recordFrom {
+            addManual(date: LocalDate.today(), amountMinor: b.amountMinor, merchant: b.name, category: b.category,
+                      currency: b.currency, wallet: wallet)
+        }
+        b.nextDueEpochDay = b.plan.due(after: b.nextDue).epochDay
+        try? context.save()
+    }
+
+    func deleteBill(_ b: BillRecord) {
+        context.delete(b)
         try? context.save()
     }
 
@@ -168,6 +211,28 @@ struct Store {
             applyAtmSetting(settings.treatAtmAsCash)
             settings.dataVersion = 2
         }
+        if settings.dataVersion < 3 {
+            // Version 3: the app is for every country, so "Remittance to Sri Lanka" becomes "Remittance".
+            renameCategory(from: Categorizer.legacyRemittance, to: Categorizer.remittance)
+            settings.dataVersion = 3
+        }
+    }
+
+    private func renameCategory(from old: String, to new: String) {
+        let rows = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.category == old }))) ?? []
+        for t in rows { t.category = new }
+        let rules = (try? context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.category == old }))) ?? []
+        for r in rules { r.category = new }
+        // Category names are unique: if the new name already exists, the old row goes instead.
+        let budgets = (try? context.fetch(FetchDescriptor<BudgetRecord>())) ?? []
+        if let b = budgets.first(where: { $0.category == old }) {
+            if budgets.contains(where: { $0.category == new }) { context.delete(b) } else { b.category = new }
+        }
+        let categories = (try? context.fetch(FetchDescriptor<CategoryRecord>())) ?? []
+        if let c = categories.first(where: { $0.name == old }) {
+            if categories.contains(where: { $0.name == new }) { context.delete(c) } else { c.name = new }
+        }
+        try? context.save()
     }
 
     /// Saves edits. If `applyToMerchant`, all past and future transactions from this merchant get the same category.
