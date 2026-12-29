@@ -46,6 +46,8 @@ import app.wealthwise.ads.rememberBanner
 import app.wealthwise.core.AmountParser
 import app.wealthwise.core.BillFrequency
 import app.wealthwise.core.Categorizer
+import app.wealthwise.core.IncomeType
+import app.wealthwise.core.Purpose
 import app.wealthwise.core.Wallet
 import app.wealthwise.data.BillEntity
 import app.wealthwise.data.CategoryEntity
@@ -60,14 +62,18 @@ import app.wealthwise.ui.Warning
 import java.time.LocalDate
 import java.time.YearMonth
 
-enum class PlanSection { Budgets, Goals, Bills }
+enum class PlanSection { Budgets, Goals, Bills, Credit }
 
 /** Budgets, savings goals and bills: everything about the months ahead. */
 @Composable
 fun PlanScreen(vm: AppViewModel, modifier: Modifier, section: PlanSection, onSection: (PlanSection) -> Unit) {
+    val type by vm.incomeType.collectAsStateWithLifecycle()
+    val credit by vm.credit.collectAsStateWithLifecycle()
+    // The credit book is for people paid by the day or by customers, so a salary doesn't show it.
+    val sections = PlanSection.entries.filter { it != PlanSection.Credit || type != IncomeType.MONTHLY || credit.isNotEmpty() || section == it }
     Column(modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = section.ordinal) {
-            PlanSection.entries.forEach { s ->
+        TabRow(selectedTabIndex = sections.indexOf(section)) {
+            sections.forEach { s ->
                 Tab(selected = s == section, onClick = { onSection(s) }, text = { Text(s.name) })
             }
         }
@@ -75,6 +81,7 @@ fun PlanScreen(vm: AppViewModel, modifier: Modifier, section: PlanSection, onSec
             PlanSection.Budgets -> BudgetsScreen(vm, Modifier)
             PlanSection.Goals -> GoalsSection(vm)
             PlanSection.Bills -> BillsSection(vm)
+            PlanSection.Credit -> CreditSection(vm)
         }
     }
 }
@@ -237,6 +244,7 @@ private fun BillsSection(vm: AppViewModel) {
     val cur by vm.currency.collectAsStateWithLifecycle()
     val cats by vm.categories.collectAsStateWithLifecycle()
     val accounts by vm.emailAccounts.collectAsStateWithLifecycle()
+    val business = vm.incomeType.collectAsStateWithLifecycle().value == IncomeType.BUSINESS
     val remindersOn by vm.billReminders.collectAsStateWithLifecycle()
     val notifications = rememberNotificationAccess()
     var editing by remember { mutableStateOf<BillEntity?>(null) }
@@ -275,7 +283,7 @@ private fun BillsSection(vm: AppViewModel) {
     }
 
     editing?.let { b ->
-        BillDialog(b, cats, onDismiss = { editing = null }, onSave = { vm.saveBill(it); editing = null }, onDelete = { vm.deleteBill(b.id); editing = null })
+        BillDialog(b, cats, business, onDismiss = { editing = null }, onSave = { vm.saveBill(it); editing = null }, onDelete = { vm.deleteBill(b.id); editing = null })
     }
     paying?.let { b ->
         PayBillDialog(b, syncsEmail = accounts.isNotEmpty(), onDismiss = { paying = null }) { wallet -> vm.payBill(b, wallet); paying = null }
@@ -292,7 +300,7 @@ private fun BillCard(b: BillEntity, today: LocalDate, cats: List<CategoryEntity>
                 Text(b.name, fontWeight = FontWeight.SemiBold)
                 Text(money(b.amountMinor, b.currency), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "${b.nextDue.format(DAY_FMT)}, ${dueLabel(b.nextDue, today)} · ${BillFrequency.parse(b.frequency).label.lowercase()}",
+                    "${b.nextDue.format(DAY_FMT)}, ${dueLabel(b.nextDue, today)} · ${BillFrequency.parse(b.frequency).label.lowercase()}${if (b.isBusiness) " · business" else ""}",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (b.nextDue < today) Danger else if (soon) Warning else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -333,7 +341,7 @@ private fun PayBillDialog(b: BillEntity, syncsEmail: Boolean, onDismiss: () -> U
 }
 
 @Composable
-private fun BillDialog(bill: BillEntity, cats: List<CategoryEntity>, onDismiss: () -> Unit, onSave: (BillEntity) -> Unit, onDelete: () -> Unit) {
+private fun BillDialog(bill: BillEntity, cats: List<CategoryEntity>, business: Boolean, onDismiss: () -> Unit, onSave: (BillEntity) -> Unit, onDelete: () -> Unit) {
     val isNew = bill.id == 0L
     var name by remember { mutableStateOf(bill.name) }
     var amount by remember { mutableStateOf(if (bill.amountMinor > 0) AmountParser.toInput(bill.amountMinor) else "") }
@@ -341,6 +349,7 @@ private fun BillDialog(bill: BillEntity, cats: List<CategoryEntity>, onDismiss: 
     var category by remember { mutableStateOf(bill.category) }
     var frequency by remember { mutableStateOf(BillFrequency.parse(bill.frequency)) }
     var due by remember { mutableStateOf(bill.nextDue) }
+    var purpose by remember { mutableStateOf(Purpose.parse(bill.purpose) ?: Purpose.PERSONAL) }
     val minor = AmountParser.toMinor(amount)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -353,6 +362,7 @@ private fun BillDialog(bill: BillEntity, cats: List<CategoryEntity>, onDismiss: 
                     isError = amount.isNotEmpty() && (minor == null || minor <= 0),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
+                if (business || bill.isBusiness) PurposeChips(purpose) { purpose = it }
                 CurrencyPicker(currency, { currency = it })
                 CategoryPicker(category, cats.filter { it.name != Categorizer.INCOME }, { category = it })
                 BillFrequency.entries.forEach { f ->
@@ -368,7 +378,7 @@ private fun BillDialog(bill: BillEntity, cats: List<CategoryEntity>, onDismiss: 
                 onSave(
                     bill.copy(
                         name = name.trim(), amountMinor = minor!!, currency = currency, category = category,
-                        frequency = frequency.name, nextDueEpochDay = due.toEpochDay(), anchorDay = anchor,
+                        frequency = frequency.name, nextDueEpochDay = due.toEpochDay(), anchorDay = anchor, purpose = purpose.name,
                     ),
                 )
             }) { Text("Save") }

@@ -30,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.wealthwise.core.BudgetStatus
+import app.wealthwise.core.IncomeType
+import app.wealthwise.core.Purpose
 import app.wealthwise.data.key
 import androidx.compose.ui.platform.LocalContext
 import app.wealthwise.ads.AdUnits
@@ -46,7 +48,7 @@ import app.wealthwise.ui.Warning
 @Composable
 fun HomeScreen(
     vm: AppViewModel, modifier: Modifier, onSeeAll: () -> Unit, onOpenSettings: () -> Unit,
-    onOpenPlan: (PlanSection) -> Unit, onOpenRecap: () -> Unit,
+    onOpenPlan: (PlanSection) -> Unit, onOpenRecap: () -> Unit, onOpenReport: () -> Unit,
 ) {
     val month by vm.month.collectAsStateWithLifecycle()
     val summary by vm.summary.collectAsStateWithLifecycle()
@@ -57,14 +59,19 @@ fun HomeScreen(
     val cash by vm.cashBalances.collectAsStateWithLifecycle()
     val atmAsCash by vm.treatAtmAsCash.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
+    val type by vm.incomeType.collectAsStateWithLifecycle()
+    val business = type == IncomeType.BUSINESS
+    var paymentPurpose by remember { mutableStateOf(Purpose.PERSONAL) }
     var addingPayment by remember { mutableStateOf(false) }
+    val addPayment = { paymentPurpose = Purpose.PERSONAL; addingPayment = true }
+    val addCost = { paymentPurpose = Purpose.BUSINESS; addingPayment = true }
     var addingCash by remember { mutableStateOf(false) }
     val ads = rememberAds()
     val activity = LocalContext.current.findActivity()
 
     if (addingPayment) {
-        AddPaymentDialog(cats, cur, atmAsCash, onDismiss = { addingPayment = false }) { date, amount, merchant, category, currency, wallet, note ->
-            vm.addManual(date, amount, merchant, category, currency, wallet, note); addingPayment = false
+        AddPaymentDialog(cats, cur, atmAsCash, business, paymentPurpose, onDismiss = { addingPayment = false }) { date, amount, merchant, category, currency, wallet, note, purpose ->
+            vm.addManual(date, amount, merchant, category, currency, wallet, note, purpose); addingPayment = false
             ads.maybeShowInterstitial(activity, Interstitial.PAYMENT_SAVED)
         }
     }
@@ -83,12 +90,13 @@ fun HomeScreen(
                     Spacer(Modifier.height(8.dp))
                     Text("Add a payment, connect your Gmail inboxes or import a CSV to see your spending.", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = { addingPayment = true }) { Text("Add a payment") }
+                    Button(onClick = addPayment) { Text("Add a payment") }
                     TextButton(onClick = onOpenSettings) { Text("Connect email") }
                 }
             }
+            item { EarningsCard(vm, addCost, onOpenReport) }
             item { LeftToSpendCard(vm) }
-            item { CheckInCard(vm) { addingPayment = true } }
+            if (!business) item { CheckInCard(vm, addPayment) }
             item { PlanCards(vm, onOpenPlan) }
         }
         return
@@ -103,8 +111,10 @@ fun HomeScreen(
         item { MonthBar(month, vm::previousMonth, vm::nextMonth) }
         // Only about now, so not shown while looking back at an older month.
         if (month == java.time.YearMonth.from(today)) {
+            item(key = "earnings") { EarningsCard(vm, addCost, onOpenReport) }
             item(key = "left_to_spend") { LeftToSpendCard(vm) }
-            item(key = "check_in") { CheckInCard(vm) { addingPayment = true } }
+            // A business closes its day instead.
+            if (!business) item(key = "check_in") { CheckInCard(vm, addPayment) }
             item(key = "recap") { RecapCard(vm, onOpenRecap) }
             item(key = "plan") { PlanCards(vm, onOpenPlan) }
         }
@@ -143,7 +153,7 @@ fun HomeScreen(
                 currency = cur,
                 movedThisMonth = summary.cashInMinor,
                 spentThisMonth = summary.cashSpentMinor,
-                onAddPayment = { addingPayment = true },
+                onAddPayment = addPayment,
                 onAddCash = { addingCash = true },
             )
         }

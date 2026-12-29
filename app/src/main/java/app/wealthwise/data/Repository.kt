@@ -1,12 +1,20 @@
 package app.wealthwise.data
 
+import androidx.room.withTransaction
+import app.wealthwise.core.Business
 import app.wealthwise.core.CashRules
+import app.wealthwise.core.CashWallet
 import app.wealthwise.core.Categorizer
+import app.wealthwise.core.CreditAction
+import app.wealthwise.core.CreditMoney
 import app.wealthwise.core.CsvImporter
 import app.wealthwise.core.GoalPlan
+import app.wealthwise.core.IncomeType
 import app.wealthwise.core.MerchantNormalizer
 import app.wealthwise.core.ParsedTransaction
+import app.wealthwise.core.Purpose
 import app.wealthwise.core.Source
+import app.wealthwise.core.SpendItem
 import app.wealthwise.core.TxKind
 import app.wealthwise.core.Wallet
 import kotlinx.coroutines.flow.Flow
@@ -14,12 +22,21 @@ import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 import java.time.YearMonth
 
+/** The stored transaction as the core logic sees it. */
+fun TransactionEntity.toItem() =
+    SpendItem(yearMonth.toYearMonth(), category, merchant, amountMinor, currency, txKind, txWallet, txPurpose)
+
 class Repository(private val db: AppDatabase, val settings: Settings) {
     val transactions: Flow<List<TransactionEntity>> = db.transactions().all()
     val categories: Flow<List<CategoryEntity>> = db.categories().all()
     val budgets: Flow<List<BudgetEntity>> = db.budgets().all()
     val emailAccounts: Flow<List<EmailAccountEntity>> = db.emailAccounts().all()
     val bills: Flow<List<BillEntity>> = db.bills().all()
+    val lastDayClose: Flow<DayCloseEntity?> = db.dayCloses().last()
+    val credit: Flow<List<CreditAccount>> = combine(db.credit().people(), db.credit().entries()) { people, entries ->
+        val byPerson = entries.groupBy { it.personId }
+        people.map { CreditAccount(it, byPerson[it.id].orEmpty()) }
+    }
     val goals: Flow<List<GoalWithEntries>> = combine(db.goals().all(), db.goals().entries()) { goals, entries ->
         val byGoal = entries.groupBy { it.goalId }
         goals.map { g ->
@@ -67,6 +84,7 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
                 kind = it.txKind,
                 wallet = it.txWallet,
                 account = it.accountEmail,
+                purpose = it.txPurpose,
             )
         }
         return app.wealthwise.core.CsvExporter.write(parsed) to rows.size
@@ -75,7 +93,9 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
     suspend fun isKnownExternal(id: String) = db.transactions().existsExternal(id)
 
     suspend fun importParsed(list: List<ParsedTransaction>): ImportResult {
-        val rules = db.merchantRules().all().associate { it.merchantKey to it.category }
+        val allRules = db.merchantRules().all()
+        val rules = allRules.associate { it.merchantKey to it.category }
+        val purposes = allRules.associate { it.merchantKey to it.purpose }
         val categorizer = Categorizer(rules)
         val known = mutableSetOf<String>()
         val treatAtmAsCash = settings.treatAtmAsCash.value
@@ -91,7 +111,7 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
                 ?: categorizer.categorize(p.merchant, p.description)
             ensureCategory(category, known)
             val kind = CashRules.resolveKind(p.kind, category, p.amount.minor, p.wallet, treatAtmAsCash)
-            val id = db.transactions().insert(p.toEntity(category, kind))
+            val id = db.transactions().insert(p.toEntity(category, kind, p.purpose ?: Purpose.parse(purposes[MerchantNormalizer.key(p.merchant)]) ?: Purpose.PERSONAL))
             if (id == -1L) dupes++ else added++
         }
         return ImportResult(added, dupes, emptyList())
@@ -106,8 +126,11 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
         currency: String = settings.currency.value,
         wallet: Wallet = Wallet.CASH,
         note: String? = null,
-    ) {
-        db.transactions().insert(
+        purpose: Purpose = Purpose.PERSONAL,
+        kind: TxKind = TxKind.SPEND,
+    ): Long {
+        ensureCategory(category, mutableSetOf())
+        return db.transactions().insert(
             TransactionEntity(
                 epochDay = date.toEpochDay(),
                 yearMonth = YearMonth.from(date).key(),
@@ -117,16 +140,17 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
                 category = category,
                 source = Source.MANUAL.name,
                 wallet = wallet.name,
-                kind = TxKind.SPEND.name,
+                kind = kind.name,
                 note = note?.trim()?.takeIf { it.isNotEmpty() },
+                purpose = purpose.name,
             ),
         )
     }
 
     /** Cash that came into the wallet without an ATM email (starting cash, cash received). Not income or spending. */
-    suspend fun addCash(date: LocalDate, amountMinor: Long, currency: String, note: String?) {
+    suspend fun addCash(date: LocalDate, amountMinor: Long, currency: String, note: String?, purpose: Purpose = Purpose.PERSONAL): Long {
         ensureCategory(CashRules.CASH_WITHDRAWAL, mutableSetOf())
-        db.transactions().insert(
+        return db.transactions().insert(
             TransactionEntity(
                 epochDay = date.toEpochDay(),
                 yearMonth = YearMonth.from(date).key(),
@@ -137,6 +161,7 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
                 source = Source.MANUAL.name,
                 kind = TxKind.CASH_IN.name,
                 wallet = Wallet.CASH.name,
+                purpose = purpose.name,
             ),
         )
     }
@@ -158,6 +183,7 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
             db.transactions().relabelCurrency(old, new)
             db.goals().relabelCurrency(old, new)
             db.bills().relabelCurrency(old, new)
+            db.credit().relabelCurrency(old, new)
         }
     }
 
@@ -184,8 +210,69 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
 
     /** Moves the bill to its next due date. With [recordFrom], the payment is also added as spending from that wallet. */
     suspend fun payBill(bill: BillEntity, date: LocalDate, recordFrom: Wallet?) {
-        if (recordFrom != null) addManual(date, bill.amountMinor, bill.name, bill.category, bill.currency, recordFrom)
+        if (recordFrom != null) addManual(date, bill.amountMinor, bill.name, bill.category, bill.currency, recordFrom, purpose = if (bill.isBusiness) Purpose.BUSINESS else Purpose.PERSONAL)
         db.bills().update(bill.copy(nextDueEpochDay = bill.plan.dueAfter(bill.nextDue).toEpochDay()))
+    }
+
+    // --- Business ---
+
+    suspend fun setIncomeType(type: IncomeType) {
+        settings.setIncomeType(type)
+        if (type == IncomeType.BUSINESS) Business.CATEGORIES.forEach { addCategory(it) }
+    }
+
+    /**
+     * Saves the business cash counted at the end of [date]. A difference is corrected with a cash transaction
+     * that is neither income nor a cost, so the next day starts from the real amount. Counting again replaces it.
+     */
+    suspend fun closeDay(date: LocalDate, currency: String, countedMinor: Long) = db.withTransaction {
+        db.dayCloses().get(date.toEpochDay())?.transactionId?.let { db.transactions().deleteById(it) }
+        val expected = CashWallet.balance(db.transactions().allOldestFirst().map { it.toItem() }, currency, Purpose.BUSINESS)
+        val difference = countedMinor - expected
+        val id = if (difference == 0L) null else addCash(date, difference, currency, Business.COUNT_MERCHANT, Purpose.BUSINESS)
+        db.dayCloses().upsert(DayCloseEntity(date.toEpochDay(), currency, expected, countedMinor, id))
+    }
+
+    // --- Credit book ---
+
+    /** Adds an entry, for a new person when [person] has no id yet, and what it did to the user's money. */
+    suspend fun addCredit(
+        person: CreditPersonEntity, action: CreditAction, date: LocalDate, amountMinor: Long, loan: Boolean, wallet: Wallet?,
+        note: String?, purpose: Purpose,
+    ) = db.withTransaction {
+        val personId = if (person.id == 0L) db.credit().insertPerson(person) else person.id
+        val effect = CreditMoney.effect(action, amountMinor, loan, wallet)
+        val txId = when {
+            effect == null -> null
+            effect.kind == TxKind.CASH_IN -> addCash(date, effect.amountMinor, person.currency, person.name, purpose)
+            else -> {
+                val income = effect.amountMinor < 0
+                val category = when {
+                    purpose == Purpose.BUSINESS -> if (income) Business.SALES else Business.STOCK
+                    else -> if (income) Categorizer.INCOME else Categorizer.OTHER
+                }
+                addManual(date, effect.amountMinor, person.name, category, person.currency, wallet ?: Wallet.CASH, note, purpose)
+            }
+        }
+        db.credit().insertEntry(
+            CreditEntryEntity(
+                personId = personId, epochDay = date.toEpochDay(), amountMinor = action.signed(amountMinor), loan = loan,
+                note = note?.trim()?.takeIf { it.isNotEmpty() }, transactionId = txId,
+            ),
+        )
+    }
+
+    suspend fun updateCreditPerson(p: CreditPersonEntity) = db.credit().updatePerson(p)
+
+    suspend fun deleteCreditEntry(e: CreditEntryEntity) = db.withTransaction {
+        e.transactionId?.let { db.transactions().deleteById(it) }
+        db.credit().deleteEntry(e)
+    }
+
+    /** Removes the person from the book. Payments already recorded stay, because that money did move. */
+    suspend fun deleteCreditPerson(id: Long) = db.withTransaction {
+        db.credit().deleteEntries(id)
+        db.credit().deletePerson(id)
     }
 
     // --- Email accounts ---
@@ -214,8 +301,9 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
     suspend fun updateTransaction(t: TransactionEntity, applyToMerchant: Boolean) {
         db.transactions().update(t)
         if (applyToMerchant) {
-            db.merchantRules().upsert(MerchantRuleEntity(MerchantNormalizer.key(t.merchant), t.category))
+            db.merchantRules().upsert(MerchantRuleEntity(MerchantNormalizer.key(t.merchant), t.category, t.purpose))
             db.transactions().recategorizeMerchant(t.merchant, t.category)
+            db.transactions().setMerchantPurpose(t.merchant, t.purpose)
         }
     }
 
@@ -232,7 +320,7 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
         db.categories().insertAll(listOf(CategoryEntity(name, PALETTE[(name.hashCode() and 0x7fffffff) % PALETTE.size], 100)))
     }
 
-    private fun ParsedTransaction.toEntity(category: String, kind: TxKind) = TransactionEntity(
+    private fun ParsedTransaction.toEntity(category: String, kind: TxKind, purpose: Purpose) = TransactionEntity(
         epochDay = date.toEpochDay(),
         yearMonth = YearMonth.from(date).key(),
         amountMinor = amount.minor,
@@ -247,6 +335,7 @@ class Repository(private val db: AppDatabase, val settings: Settings) {
         wallet = wallet.name,
         accountEmail = account,
         fingerprint = fingerprint,
+        purpose = purpose.name,
     )
 
     companion object {

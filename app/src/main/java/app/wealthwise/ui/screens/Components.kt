@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.wealthwise.core.Currencies
 import app.wealthwise.core.Money
+import app.wealthwise.core.TxKind
 import app.wealthwise.data.CategoryEntity
 import app.wealthwise.data.TransactionEntity
 import app.wealthwise.ui.Positive
@@ -85,7 +86,7 @@ fun ColorDot(color: Color, size: Dp = 12.dp) {
 
 /** "Cash", "To cash wallet" or the inbox it was synced from. */
 fun walletLabel(t: TransactionEntity): String? = when {
-    t.isCashIn -> "To cash wallet"
+    t.isCashIn -> if (t.isBusiness) "Business cash" else "To cash wallet"
     t.paidWithCash -> "Cash"
     t.accountEmail != null -> t.accountEmail
     else -> null
@@ -94,19 +95,20 @@ fun walletLabel(t: TransactionEntity): String? = when {
 @Composable
 fun TransactionRow(t: TransactionEntity, categories: List<CategoryEntity>, onClick: (() -> Unit)? = null) {
     val income = t.amountMinor < 0 && !t.isCashIn
+    val neutral = t.txKind != TxKind.SPEND // moved, not earned or spent
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     ListItem(
         modifier = if (onClick != null) Modifier.clickableRow(onClick) else Modifier,
         leadingContent = { ColorDot(categoryColor(t.category, categories), 14.dp) },
         headlineContent = { Text(t.merchant, maxLines = 1) },
         supportingContent = {
-            Text(listOfNotNull(t.category, t.date.format(DAY_FMT), walletLabel(t)).joinToString(" · "), maxLines = 1)
+            Text(listOfNotNull(t.category, t.date.format(DAY_FMT), walletLabel(t), if (t.isBusiness && !t.isCashIn) "Business" else null).joinToString(" · "), maxLines = 1)
         },
         trailingContent = {
             Text(
-                (if (income) "+" else "") + money(kotlin.math.abs(t.amountMinor), t.currency),
+                (if (income) "+" else "") + money(if (neutral) t.amountMinor else kotlin.math.abs(t.amountMinor), t.currency),
                 color = when {
-                    t.isCashIn -> muted
+                    neutral -> muted
                     income -> Positive
                     else -> MaterialTheme.colorScheme.onSurface
                 },

@@ -46,4 +46,21 @@ object DbMigrations {
         "UPDATE OR IGNORE `categories` SET `name` = '${Categorizer.REMITTANCE}' WHERE `name` = '${Categorizer.LEGACY_REMITTANCE}'",
         "DELETE FROM `categories` WHERE `name` = '${Categorizer.LEGACY_REMITTANCE}'",
     )
+
+    /**
+     * Version 3 -> 4: money of the household and of a small business kept apart, the end-of-day cash count
+     * and the credit book. Everything stored so far is personal.
+     */
+    val V3_TO_V4: List<String> = listOf(
+        "ALTER TABLE `transactions` ADD COLUMN `purpose` TEXT NOT NULL DEFAULT 'PERSONAL'",
+        "ALTER TABLE `bills` ADD COLUMN `purpose` TEXT NOT NULL DEFAULT 'PERSONAL'",
+        "ALTER TABLE `merchant_rules` ADD COLUMN `purpose` TEXT",
+        "CREATE TABLE IF NOT EXISTS `day_closes` (`epochDay` INTEGER NOT NULL, `currency` TEXT NOT NULL, " +
+            "`expectedMinor` INTEGER NOT NULL, `countedMinor` INTEGER NOT NULL, `transactionId` INTEGER, PRIMARY KEY(`epochDay`))",
+        "CREATE TABLE IF NOT EXISTS `credit_people` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+            "`currency` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `remindEpochDay` INTEGER, `remindedForEpochDay` INTEGER)",
+        "CREATE TABLE IF NOT EXISTS `credit_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `personId` INTEGER NOT NULL, " +
+            "`epochDay` INTEGER NOT NULL, `amountMinor` INTEGER NOT NULL, `loan` INTEGER NOT NULL, `note` TEXT, `transactionId` INTEGER)",
+        "CREATE INDEX IF NOT EXISTS `index_credit_entries_personId` ON `credit_entries` (`personId`)",
+    )
 }

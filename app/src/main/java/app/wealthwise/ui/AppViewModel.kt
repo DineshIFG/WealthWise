@@ -5,22 +5,33 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.wealthwise.AppContainer
+import app.wealthwise.core.AverageDay
 import app.wealthwise.core.BudgetStatus
+import app.wealthwise.core.Business
+import app.wealthwise.core.CreditAction
+import app.wealthwise.core.IncomeType
+import app.wealthwise.core.Purpose
+import app.wealthwise.core.TxKind
 import app.wealthwise.core.CheckInStreak
 import app.wealthwise.core.CashWallet
+import app.wealthwise.core.Categorizer
 import app.wealthwise.core.DatedItem
 import app.wealthwise.core.LeftToSpend
 import app.wealthwise.core.MonthSummary
-import app.wealthwise.core.SpendItem
 import app.wealthwise.core.Summaries
 import app.wealthwise.core.Wallet
 import app.wealthwise.core.WeeklyRecap
 import app.wealthwise.data.BillEntity
+import app.wealthwise.data.CreditAccount
+import app.wealthwise.data.CreditEntryEntity
+import app.wealthwise.data.CreditPersonEntity
+import app.wealthwise.data.DayCloseEntity
 import app.wealthwise.data.CategoryEntity
 import app.wealthwise.data.EmailAccountEntity
 import app.wealthwise.data.GoalEntity
 import app.wealthwise.data.GoalWithEntries
 import app.wealthwise.data.TransactionEntity
+import app.wealthwise.data.toItem
 import app.wealthwise.data.toYearMonth
 import app.wealthwise.gmail.GmailClient
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,15 +106,74 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     /** This month's summary, whatever month the screens show. */
     private val thisMonth = combine(transactions, today, currency) { txs, d, cur -> Summaries.month(txs.toItems(), YearMonth.from(d), cur) }
 
-    /** Null until there is an income to plan with. Goals and bills in other currencies are left out. */
-    val leftToSpend: StateFlow<LeftToSpend?> = combine(thisMonth, today, plannedIncome, bills, goals) { s, d, income, b, g ->
-        val cur = currency.value
-        LeftToSpend.compute(d, s, income, b.filter { it.currency == cur }.map { it.plan }, g.filter { it.goal.currency == cur }.map { it.plan })
+    val incomeType: StateFlow<IncomeType> = c.settings.incomeType
+
+    /** Every transaction with its day, as the reports and the recap need it. */
+    val dated: StateFlow<List<DatedItem>> = repo.transactions.map { txs -> txs.map { DatedItem(it.date, it.toItem()) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The average day of people without a fixed income; null for a salary, or in the first week. */
+    val averageDay: StateFlow<AverageDay?> = combine(dated, today, currency, incomeType) { items, d, cur, type ->
+        if (type == IncomeType.MONTHLY) null else AverageDay.of(items, d, cur)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val recap: StateFlow<WeeklyRecap?> = combine(transactions, today, currency) { txs, d, cur ->
-        WeeklyRecap.build(txs.zip(txs.toItems()) { t, i -> DatedItem(t.date, i) }, WeeklyRecap.weekFor(d), cur)
+    /**
+     * Null until there is an income to plan with. Goals and bills in other currencies are left out, and so are
+     * business bills once the average day has had a month to include them as costs.
+     */
+    val leftToSpend: StateFlow<LeftToSpend?> = combine(
+        combine(thisMonth, today) { s, d -> s to d }, plannedIncome, bills, goals, averageDay,
+    ) { (s, d), income, b, g, average ->
+        val cur = currency.value
+        val monthKnown = average != null && average.days >= 30
+        LeftToSpend.compute(
+            d, s, income, b.filter { it.currency == cur && !(it.isBusiness && monthKnown) }.map { it.plan },
+            g.filter { it.goal.currency == cur }.map { it.plan }, average,
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val recap: StateFlow<WeeklyRecap?> = combine(dated, today, currency) { items, d, cur ->
+        WeeklyRecap.build(items, WeeklyRecap.weekFor(d), cur)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // --- Business ---
+
+    /** Cash in the shop, kept apart from the household's. */
+    val businessCash: StateFlow<Long> = combine(dated, currency) { items, cur ->
+        CashWallet.balance(items.map { it.item }, cur, Purpose.BUSINESS)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
+
+    val lastDayClose: StateFlow<DayCloseEntity?> = repo.lastDayClose.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val credit: StateFlow<List<CreditAccount>> = repo.credit.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun setIncomeType(type: IncomeType) = viewModelScope.launch { repo.setIncomeType(type) }
+
+    /** [amountMinor] is positive; income is stored as a negative amount. */
+    fun addIncome(date: LocalDate, amountMinor: Long, from: String, currency: String, wallet: Wallet, purpose: Purpose) = viewModelScope.launch {
+        val category = if (purpose == Purpose.BUSINESS) Business.SALES else Categorizer.INCOME
+        repo.addManual(date, -amountMinor, from.ifBlank { category }, category, currency, wallet, purpose = purpose)
+    }
+
+    /** Money the owner takes out of the business for the household. */
+    fun takeHome(date: LocalDate, amountMinor: Long, wallet: Wallet) = viewModelScope.launch {
+        repo.addManual(date, amountMinor, Business.DRAWING_MERCHANT, Business.DRAWING_CATEGORY, currency.value, wallet, purpose = Purpose.BUSINESS, kind = TxKind.DRAWING)
+    }
+
+    /** Counting the cash also counts as today's check-in. */
+    fun closeDay(countedMinor: Long) = viewModelScope.launch {
+        refreshToday()
+        repo.closeDay(today.value, currency.value, countedMinor)
+        c.settings.checkIn(today.value)
+    }
+
+    fun addCredit(person: CreditPersonEntity, action: CreditAction, date: LocalDate, amountMinor: Long, loan: Boolean, wallet: Wallet?, note: String?) =
+        viewModelScope.launch {
+            val purpose = if (incomeType.value == IncomeType.BUSINESS) Purpose.BUSINESS else Purpose.PERSONAL
+            repo.addCredit(person, action, date, amountMinor, loan, wallet, note, purpose)
+        }
+    fun updateCreditPerson(p: CreditPersonEntity) = viewModelScope.launch { repo.updateCreditPerson(p) }
+    fun deleteCreditEntry(e: CreditEntryEntity) = viewModelScope.launch { repo.deleteCreditEntry(e) }
+    fun deleteCreditPerson(id: Long) = viewModelScope.launch { repo.deleteCreditPerson(id) }
 
     init {
         viewModelScope.launch { repo.ensureSeeded() }
@@ -111,8 +182,9 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun refreshToday() { today.value = LocalDate.now() }
 
     /** Saves the setup screen: currency, and the optional monthly income and first goal. */
-    fun finishSetup(currency: String, incomeMinor: Long, goalName: String, goalMinor: Long) = viewModelScope.launch {
+    fun finishSetup(currency: String, type: IncomeType, incomeMinor: Long, goalName: String, goalMinor: Long) = viewModelScope.launch {
         repo.setCurrency(currency, relabelExisting = false)
+        repo.setIncomeType(type)
         if (incomeMinor > 0) c.settings.setPlannedIncome(incomeMinor)
         if (goalName.isNotBlank() && goalMinor > 0) {
             repo.saveGoal(GoalEntity(name = goalName.trim(), targetMinor = goalMinor, currency = c.settings.currency.value, createdAt = System.currentTimeMillis()))
@@ -252,14 +324,14 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     fun deleteTransaction(t: TransactionEntity) = viewModelScope.launch { repo.deleteTransaction(t) }
 
-    fun addManual(date: LocalDate, amountMinor: Long, merchant: String, category: String, currency: String, wallet: Wallet, note: String?) =
+    fun addManual(date: LocalDate, amountMinor: Long, merchant: String, category: String, currency: String, wallet: Wallet, note: String?, purpose: Purpose) =
         viewModelScope.launch {
-            repo.addManual(date, amountMinor, merchant, category, currency, wallet, note)
+            repo.addManual(date, amountMinor, merchant, category, currency, wallet, note, purpose)
             c.budgetNotifier.check()
         }
 
-    fun addCash(date: LocalDate, amountMinor: Long, currency: String, note: String?) =
-        viewModelScope.launch { repo.addCash(date, amountMinor, currency, note) }
+    fun addCash(date: LocalDate, amountMinor: Long, currency: String, note: String?, purpose: Purpose = Purpose.PERSONAL) =
+        viewModelScope.launch { repo.addCash(date, amountMinor, currency, note, purpose) }
 
     /** The user sees the bar right away, so thresholds already reached are marked as shown, not notified. */
     fun setBudget(category: String, limitMinor: Long) = viewModelScope.launch {
@@ -282,5 +354,5 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     private fun latestMonth(): YearMonth? = transactions.value.maxOfOrNull { it.yearMonth }?.toYearMonth()
 
     private fun List<TransactionEntity>.toItems() =
-        map { SpendItem(it.yearMonth.toYearMonth(), it.category, it.merchant, it.amountMinor, it.currency, it.txKind, it.txWallet) }
+        map { it.toItem() }
 }

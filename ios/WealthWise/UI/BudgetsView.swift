@@ -24,11 +24,11 @@ struct BudgetsView: View {
         let budgets = Summaries.budgets(txs.map(\.spendItem), state.month,
                                         limits: Dictionary(budgetRecords.map { ($0.category, $0.limitMinor) }, uniquingKeysWith: { a, _ in a }),
                                         currency: cur)
-        NavigationStack {
+        Group {
             List {
                 MonthBar()
                 if budgets.isEmpty {
-                    Text("No budgets yet. Tap + to set a monthly limit for a category, for example Raffles & draws.")
+                    Text("No budgets yet. Tap + to set a monthly limit for a category, for example Groceries.")
                         .foregroundStyle(.secondary)
                 } else {
                     let limit = budgets.reduce(Int64(0)) { $0 + $1.limit.minor }
@@ -51,7 +51,6 @@ struct BudgetsView: View {
                         .foregroundStyle(.primary)
                 }
             }
-            .navigationTitle("Budgets")
             .task(id: scenePhase) { notificationStatus = await BudgetNotifier.status() }
             .toolbar {
                 Button { editing = BudgetEdit(category: "", limit: 0) } label: { Image(systemName: "plus") }.accessibilityLabel("Add budget")
@@ -140,7 +139,7 @@ private struct BudgetSheet: View {
                     category = cats.first { !taken.contains($0.name) }?.name ?? Categorizer.other
                 } else {
                     category = edit.category
-                    amount = String(edit.limit / 100)
+                    amount = AmountParser.toInput(edit.limit)
                 }
             }
         }

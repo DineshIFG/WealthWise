@@ -145,7 +145,7 @@ final class CsvExporterTests: XCTestCase {
         let t = r.transactions[1]
         XCTAssertEqual(t.date, LocalDate(2026, 11, 2))
         XCTAssertEqual(t.amount.minor, 171_740)
-        XCTAssertEqual(t.category, "Remittance to Sri Lanka")
+        XCTAssertEqual(t.category, "Remittance") // the old name, read from an old backup
         XCTAssertEqual(t.externalId, "abc")
         XCTAssertEqual(t.description, "Ref \"E6F\", 2801\nsecond line")
     }

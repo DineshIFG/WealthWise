@@ -11,6 +11,7 @@ struct TransactionsView: View {
     @State private var query = ""
     @State private var categoryFilter: String?
     @State private var sourceFilter: String?
+    @State private var purposeFilter: Purpose?
     @State private var editing: TxRecord?
     @State private var adding = false
 
@@ -18,6 +19,7 @@ struct TransactionsView: View {
         let inMonth = txs.filter { $0.yearMonth == state.month.key }
         let shown = inMonth.filter { t in
             (categoryFilter == nil || t.category == categoryFilter) &&
+                (purposeFilter == nil || t.txPurpose == purposeFilter) &&
                 (sourceFilter == nil || sourceKey(t) == sourceFilter) &&
                 (query.isEmpty || t.merchant.localizedCaseInsensitiveContains(query) || (t.details ?? "").localizedCaseInsensitiveContains(query))
         }
@@ -36,6 +38,13 @@ struct TransactionsView: View {
                         ForEach(usedCats, id: \.self) { c in
                             Chip(title: c, selected: categoryFilter == c) { categoryFilter = categoryFilter == c ? nil : c }
                         }
+                    }
+                }
+                if settings.incomeType == .business || purposeFilter != nil {
+                    HStack(spacing: 8) {
+                        Chip(title: "Everything", selected: purposeFilter == nil) { purposeFilter = nil }
+                        Chip(title: "Business", selected: purposeFilter == .business) { purposeFilter = .business }
+                        Chip(title: "Personal", selected: purposeFilter == .personal) { purposeFilter = .personal }
                     }
                 }
                 if sources.count > 1 {
@@ -60,7 +69,7 @@ struct TransactionsView: View {
                 Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add a payment")
             }
             .sheet(item: $editing) { t in EditTransactionSheet(t: t, cats: cats) }
-            .sheet(isPresented: $adding) { AddPaymentSheet(cats: cats) }
+            .sheet(isPresented: $adding) { AddPaymentSheet(cats: cats, initialPurpose: purposeFilter ?? .personal) }
         }
     }
 
@@ -98,6 +107,8 @@ private struct EditTransactionSheet: View {
     @State private var applyAll = false
     @State private var cashIn = false
     @State private var paidCash = false
+    @State private var purpose: Purpose = .personal
+    @EnvironmentObject private var settings: AppSettings
 
     /// A bank withdrawal can be moved in or out of the cash wallet; anything else can be marked as paid with cash.
     private var isWithdrawal: Bool { t.txWallet == .bank && (t.isCashIn || t.category == CashRules.cashWithdrawal) }
@@ -115,6 +126,8 @@ private struct EditTransactionSheet: View {
                     TextField("Merchant", text: $merchant)
                     TextField("Amount (negative = income)", text: $amount).keyboardType(.numbersAndPunctuation)
                     CategoryPicker(title: "Category", selection: $category, categories: cats)
+                    // Money taken home always comes out of the business.
+                    if (settings.incomeType == .business || t.isBusiness) && t.txKind != .drawing { PurposePicker(selection: $purpose) }
                     if isWithdrawal {
                         Toggle("Move to cash wallet (not spending)", isOn: $cashIn)
                     } else if !t.isCashIn {
@@ -138,7 +151,7 @@ private struct EditTransactionSheet: View {
                         let kind: TxKind = isWithdrawal ? (cashIn ? .cashIn : .spend) : t.txKind
                         let wallet: Wallet = (isWithdrawal || t.isCashIn) ? t.txWallet : (paidCash ? .cash : .bank)
                         Store(context: context).update(t, merchant: merchant, amountMinor: minor!, category: category,
-                                                       kind: kind, wallet: wallet, applyToMerchant: applyAll)
+                                                       kind: kind, wallet: wallet, purpose: purpose, applyToMerchant: applyAll)
                         dismiss()
                     }
                     .disabled(minor == nil || merchant.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -150,6 +163,7 @@ private struct EditTransactionSheet: View {
                 category = t.category
                 cashIn = t.isCashIn
                 paidCash = t.txWallet == .cash
+                purpose = t.txPurpose
             }
         }
     }
@@ -158,6 +172,8 @@ private struct EditTransactionSheet: View {
 /// A payment entered by hand. Cash is the default: card and bank payments usually come from email.
 struct AddPaymentSheet: View {
     let cats: [CategoryRecord]
+    var initialPurpose: Purpose = .personal
+    @State private var purpose: Purpose = .personal
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -179,7 +195,8 @@ struct AddPaymentSheet: View {
                         Text("Card / bank").tag(Wallet.bank)
                     }
                     .pickerStyle(.segmented)
-                    if wallet == .cash && !settings.treatAtmAsCash {
+                    if settings.incomeType == .business { PurposePicker(selection: $purpose) }
+                    if wallet == .cash && !settings.treatAtmAsCash && purpose == .personal {
                         Text("ATM withdrawals are counted as spending right now, so this cash payment counts twice. Turn on \"ATM withdrawals go to the cash wallet\" in Settings.")
                             .font(.caption).foregroundStyle(Palette.danger)
                     }
@@ -193,14 +210,17 @@ struct AddPaymentSheet: View {
                     TextField("Note (optional)", text: $note)
                 }
             }
-            .navigationTitle("Add a payment")
+            .navigationTitle(purpose == .business ? "Add a business cost" : "Add a payment")
+            .onChange(of: purpose) { old, new in
+                if category == defaultCategory(old) { category = defaultCategory(new) }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         Store(context: context).addManual(date: LocalDate.from(date), amountMinor: minor!, merchant: merchant,
-                                                          category: category, currency: currency, wallet: wallet, note: note)
+                                                          category: category, currency: currency, wallet: wallet, note: note, purpose: purpose)
                         // This payment may push its category to 80% / 100% of the budget.
                         Task { await BudgetNotifier.check(context: context, settings: settings) }
                         dismiss()
@@ -210,11 +230,19 @@ struct AddPaymentSheet: View {
             }
             .onAppear {
                 if category.isEmpty {
-                    category = cats.first(where: { $0.name != CashRules.cashWithdrawal })?.name ?? Categorizer.other
+                    purpose = settings.incomeType == .business ? initialPurpose : .personal
+                    category = defaultCategory(purpose)
                 }
                 if currency.isEmpty { currency = settings.currency }
             }
         }
+    }
+}
+
+private extension AddPaymentSheet {
+    func defaultCategory(_ purpose: Purpose) -> String {
+        if purpose == .business { return Business.stock }
+        return cats.first(where: { $0.name != CashRules.cashWithdrawal })?.name ?? Categorizer.other
     }
 }
 

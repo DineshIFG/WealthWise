@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Expected header (extra columns are ignored, order does not matter):
 /// date,amount,currency,merchant,category,source,message_id,description
-/// Optional: kind (SPEND / CASH_IN), wallet (BANK / CASH), email_account.
+/// Optional: kind (SPEND / CASH_IN), wallet (BANK / CASH), email_account, purpose (PERSONAL / BUSINESS).
 public enum CsvImporter {
     public struct Result: Sendable {
         public let transactions: [ParsedTransaction]
@@ -23,6 +23,7 @@ public enum CsvImporter {
         ("kind", ["kind", "type"]),
         ("wallet", ["wallet", "paid_with"]),
         ("email_account", ["email_account", "account_email", "synced_from"]),
+        ("purpose", ["purpose"]),
     ]
 
     public static func parse(_ text: String, defaultCurrency: String = "AED") -> Result {
@@ -55,14 +56,15 @@ public enum CsvImporter {
                 date: date,
                 amount: Money(amount, col("currency").flatMap(Currencies.normalize) ?? defaultCurrency),
                 merchant: col("merchant") ?? col("description") ?? "Unknown",
-                category: col("category"),
+                category: col("category").map(Categorizer.currentName),
                 source: .csv,
                 sourceName: col("source"),
                 externalId: col("message_id"),
                 description: col("description"),
                 kind: TxKind.parse(col("kind")),
                 wallet: Wallet.parse(col("wallet")) ?? .bank,
-                account: col("email_account")
+                account: col("email_account"),
+                purpose: Purpose.parse(col("purpose"))
             ))
         }
         return Result(transactions: out, errors: errors)

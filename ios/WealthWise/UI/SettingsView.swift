@@ -91,6 +91,9 @@ struct SettingsView: View {
                     Text("A notification when a category reaches 80% of its monthly budget and again when it goes over, once each per month. Checked after each Gmail sync and each payment you add. With previews hidden, the lock screen only shows \"Budget alert\".")
                 }
 
+                ReminderSettings()
+                IncomeSettings()
+
                 Section {
                     Toggle("ATM withdrawals go to the cash wallet", isOn: Binding(
                         get: { settings.treatAtmAsCash },
@@ -117,7 +120,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Columns: date, amount, currency, merchant, category, source, message_id, description (optional: kind, wallet, email_account). Rows already imported are skipped.")
+                    Text("Columns: date, amount, currency, merchant, category, source, message_id, description (optional: kind, wallet, email_account, purpose). Rows already imported are skipped.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Choose CSV file") { importing = true }
                 } header: { Text("Import CSV") }
@@ -135,7 +138,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Backup")
                 } footer: {
-                    Text("Save the file in Files or iCloud Drive. Import it again with Choose CSV file if you ever reinstall the app.")
+                    Text("Save the file in Files or iCloud Drive. Import it again with Choose CSV file if you ever reinstall the app. Goals, bills, budgets and the credit book are not in this file yet.")
                 }
 
                 Section("Add a category") {
@@ -250,11 +253,18 @@ struct SettingsView: View {
         guard code != settings.currency, !code.isEmpty else { return }
         let n = Store(context: context).count(inCurrency: settings.currency)
         if n == 0 {
+            // Nothing recorded yet, so goals and bills set up so far move along.
+            let old = settings.currency
             settings.setCurrency(code)
+            Store(context: context).relabelCurrency(from: old, to: settings.currency)
         } else {
             pendingCount = n
             pendingCurrency = code
-            showCurrency = true
+            // The currency list is still closing; iOS drops a dialog shown during that animation.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(700))
+                showCurrency = true
+            }
         }
     }
 
@@ -300,7 +310,7 @@ struct SettingsView: View {
         let rows = all.map {
             CsvExporter.Row(date: $0.date, amountMinor: $0.amountMinor, currency: $0.currency, merchant: $0.merchant,
                             category: $0.category, source: $0.sourceName, messageId: $0.externalId, description: $0.details,
-                            kind: $0.txKind, wallet: $0.txWallet, account: $0.accountEmail)
+                            kind: $0.txKind, wallet: $0.txWallet, account: $0.accountEmail, purpose: $0.txPurpose)
         }
         backup = CsvDocument(text: CsvExporter.csv(rows))
         exporting = true

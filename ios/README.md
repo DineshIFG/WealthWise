@@ -6,9 +6,9 @@ The iOS version of WealthWise, written in SwiftUI. It has the same screens and r
 |---|---|
 | Home | This month's spending, income, a category donut, budget alerts and recent transactions |
 | Spending | Search and filter by month and category; tap a row to fix it, or add one by hand (+) |
-| Budgets | A monthly limit per category, with warnings at 80% and 100% |
+| Plan | Budgets (a monthly limit per category, with warnings at 80% and 100%), savings goals, and bills with reminders. The credit book (who owes whom) for daily income and businesses |
 | Summary | Last 6 months of spending, category totals and top merchants |
-| Settings | Connect one or more Gmail inboxes, Google client ID, ATM / cash wallet setting, currency picker (AED by default), import a CSV, export a CSV backup, add categories |
+| Settings | Connect one or more Gmail inboxes, Google client ID, ATM / cash wallet setting, currency picker, reminders, monthly income, import a CSV, export a CSV backup, add categories |
 
 ## Layout
 

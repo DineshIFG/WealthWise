@@ -56,6 +56,13 @@ data class BillPlan(
         BillFrequency.YEARLY -> YearMonth.from(due).plusYears(1).atAnchor()
     }
 
+    /** Money to put aside each day so the bill is covered when it comes. */
+    val perDayMinor: Long
+        get() {
+            val days = when (frequency) { BillFrequency.WEEKLY -> 7L; BillFrequency.MONTHLY -> 30L; BillFrequency.YEARLY -> 365L }
+            return (amountMinor + days - 1) / days
+        }
+
     /** Unpaid due dates up to and including [end], overdue ones too. */
     fun dueThrough(end: LocalDate): List<LocalDate> = generateSequence(nextDue, ::dueAfter).takeWhile { it <= end }.take(500).toList()
 
@@ -79,10 +86,17 @@ data class LeftToSpend(
         /**
          * Income is the larger of what the user expects and what has already come in, so it works from the
          * first day of the month. Null when there is neither.
+         *
+         * People without a fixed salary pass their [average] day instead: income is then what came in so far
+         * plus an average day for each day after today.
          */
-        fun compute(today: LocalDate, summary: MonthSummary, plannedIncomeMinor: Long, bills: List<BillPlan>, goals: List<GoalPlan>): LeftToSpend? {
+        fun compute(
+            today: LocalDate, summary: MonthSummary, plannedIncomeMinor: Long, bills: List<BillPlan>, goals: List<GoalPlan>,
+            average: AverageDay? = null,
+        ): LeftToSpend? {
             val month = YearMonth.from(today)
-            val income = maxOf(plannedIncomeMinor, summary.incomeMinor)
+            val income = if (average != null) summary.incomeMinor + average.perDayMinor * (month.lengthOfMonth() - today.dayOfMonth)
+            else maxOf(plannedIncomeMinor, summary.incomeMinor)
             if (income <= 0) return null
             return LeftToSpend(
                 incomeMinor = income,
@@ -139,7 +153,7 @@ data class WeeklyRecap(
 
         /** Null when nothing was spent in that week. */
         fun build(items: List<DatedItem>, start: LocalDate, currency: String): WeeklyRecap? {
-            val spend = items.filter { it.item.kind == TxKind.SPEND && it.item.amountMinor > 0 && it.item.currency == currency }
+            val spend = items.filter { it.item.kind == TxKind.SPEND && it.item.purpose == Purpose.PERSONAL && it.item.amountMinor > 0 && it.item.currency == currency }
             val week = spend.filter { it.date in start..start.plusDays(6) }
             if (week.isEmpty()) return null
             return WeeklyRecap(

@@ -39,6 +39,16 @@ extension LocalDate {
     }
 }
 
+extension LocalDate {
+    /// The start of this day on the phone's clock, for date pickers and notifications.
+    var localDate: Date {
+        Calendar.current.date(from: DateComponents(year: year, month: month, day: day)) ?? Date()
+    }
+
+    /// "8 Dec 2026"
+    var longTitle: String { localDate.formatted(.dateTime.day().month(.abbreviated).year()) }
+}
+
 struct MonthBar: View {
     @EnvironmentObject private var state: AppState
 
@@ -66,7 +76,7 @@ struct ColorDot: View {
 
 /// "Cash", "To cash wallet" or the inbox a transaction was synced from.
 func walletLabel(_ t: TxRecord) -> String? {
-    if t.isCashIn { return "To cash wallet" }
+    if t.isCashIn { return t.isBusiness ? "Business cash" : "To cash wallet" }
     if t.paidWithCash { return "Cash" }
     return t.accountEmail
 }
@@ -77,7 +87,9 @@ struct TransactionRow: View {
 
     var body: some View {
         let income = t.amountMinor < 0 && !t.isCashIn
-        let detail = [t.category, t.date.shortTitle, walletLabel(t)].compactMap { $0 }.joined(separator: " · ")
+        let neutral = t.txKind != .spend // moved, not earned or spent
+        let business: String? = t.isBusiness && !t.isCashIn ? "Business" : nil
+        let detail = [t.category, t.date.shortTitle, walletLabel(t), business].compactMap { $0 }.joined(separator: " · ")
         HStack(spacing: 12) {
             ColorDot(color: categoryColor(t.category, categories), size: 14)
             VStack(alignment: .leading, spacing: 2) {
@@ -85,23 +97,49 @@ struct TransactionRow: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Text((income ? "+" : "") + money(abs(t.amountMinor), t.currency))
+            Text((income ? "+" : "") + money(neutral ? t.amountMinor : abs(t.amountMinor), t.currency))
                 .fontWeight(.semibold)
-                .foregroundStyle(t.isCashIn ? Color.secondary : (income ? Palette.positive : Color.primary))
+                .foregroundStyle(neutral ? Color.secondary : (income ? Palette.positive : Color.primary))
         }
     }
 }
 
-/// Picker of the supported currencies.
+/// Opens a searchable list of the world's currencies.
 struct CurrencyPicker: View {
     let title: String
     @Binding var selection: String
 
     var body: some View {
-        Picker(title, selection: $selection) {
-            ForEach(Currencies.all) { c in Text("\(c.code) · \(c.name)").tag(c.code) }
-            if Currencies.info(selection) == nil { Text(selection).tag(selection) }
+        NavigationLink {
+            CurrencyList(selection: $selection)
+        } label: {
+            LabeledContent(title, value: Currencies.info(selection).map { "\($0.code) · \($0.name)" } ?? selection)
         }
+    }
+}
+
+private struct CurrencyList: View {
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        List(Currencies.search(query)) { c in
+            Button {
+                selection = c.code
+                dismiss()
+            } label: {
+                HStack {
+                    Text("\(c.code) · \(c.name)")
+                    Spacer()
+                    if c.code == selection { Image(systemName: "checkmark") }
+                }
+            }
+            .foregroundStyle(.primary)
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search, for example rupee")
+        .navigationTitle("Currency")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

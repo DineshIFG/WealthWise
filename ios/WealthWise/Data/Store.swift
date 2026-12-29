@@ -46,6 +46,7 @@ struct Store {
 
     func importParsed(_ list: [ParsedTransaction], treatAtmAsCash: Bool) -> ImportResult {
         let rules = merchantRules()
+        let purposes = merchantPurposes()
         let categorizer = Categorizer(userRules: rules)
         var known = knownExternalIds()
         // The same alert delivered to two connected inboxes has the same Message-ID.
@@ -72,7 +73,8 @@ struct Store {
             context.insert(TxRecord(
                 date: p.date, amountMinor: p.amount.minor, currency: p.amount.currency, merchant: p.merchant,
                 category: category, source: p.source, sourceName: p.sourceName, externalId: p.externalId, details: p.description,
-                kind: kind, wallet: p.wallet, accountEmail: p.account, fingerprint: p.fingerprint))
+                kind: kind, wallet: p.wallet, accountEmail: p.account, fingerprint: p.fingerprint,
+                purpose: p.purpose ?? purposes[MerchantNormalizer.key(p.merchant)] ?? .personal))
             r.added += 1
         }
         try? context.save()
@@ -80,23 +82,30 @@ struct Store {
     }
 
     /// A payment (or income, if negative) entered by hand, paid from `wallet`.
+    @discardableResult
     func addManual(date: LocalDate, amountMinor: Int64, merchant: String, category: String, currency: String,
-                   wallet: Wallet = .cash, note: String? = nil) {
+                   wallet: Wallet = .cash, note: String? = nil, purpose: Purpose = .personal, kind: TxKind = .spend) -> TxRecord {
+        addCategory(category)
         let n = note?.trimmingCharacters(in: .whitespaces)
-        context.insert(TxRecord(date: date, amountMinor: amountMinor, currency: currency,
+        let t = TxRecord(date: date, amountMinor: amountMinor, currency: currency,
                                 merchant: merchant.trimmingCharacters(in: .whitespaces), category: category, source: .manual,
-                                kind: .spend, wallet: wallet, note: (n?.isEmpty ?? true) ? nil : n))
+                                kind: kind, wallet: wallet, note: (n?.isEmpty ?? true) ? nil : n, purpose: purpose)
+        context.insert(t)
         try? context.save()
+        return t
     }
 
     /// Cash that came into the wallet without an ATM email (starting cash, cash received). Not income or spending.
-    func addCash(date: LocalDate, amountMinor: Int64, currency: String, note: String?) {
+    @discardableResult
+    func addCash(date: LocalDate, amountMinor: Int64, currency: String, note: String?, purpose: Purpose = .personal) -> TxRecord {
         addCategory(CashRules.cashWithdrawal)
         let n = note?.trimmingCharacters(in: .whitespaces) ?? ""
-        context.insert(TxRecord(date: date, amountMinor: amountMinor, currency: currency,
+        let t = TxRecord(date: date, amountMinor: amountMinor, currency: currency,
                                 merchant: n.isEmpty ? CashRules.cashAddedMerchant : n, category: CashRules.cashWithdrawal,
-                                source: .manual, kind: .cashIn, wallet: .cash))
+                                source: .manual, kind: .cashIn, wallet: .cash, purpose: purpose)
+        context.insert(t)
         try? context.save()
+        return t
     }
 
     /// Applies the ATM setting to every bank withdrawal already stored.
@@ -117,7 +126,154 @@ struct Store {
     func relabelCurrency(from: String, to: String) {
         let rows = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.currency == from }))) ?? []
         for t in rows { t.currency = to }
+        for g in goals() where g.currency == from { g.currency = to }
+        for b in bills() where b.currency == from { b.currency = to }
+        for p in creditPeople() where p.currency == from { p.currency = to }
         try? context.save()
+    }
+
+    // MARK: Goals and bills
+
+    func goals() -> [GoalRecord] { (try? context.fetch(FetchDescriptor<GoalRecord>())) ?? [] }
+
+    func bills() -> [BillRecord] { (try? context.fetch(FetchDescriptor<BillRecord>())) ?? [] }
+
+    func addGoal(name: String, targetMinor: Int64, currency: String, targetDate: LocalDate?) {
+        context.insert(GoalRecord(name: name.trimmingCharacters(in: .whitespaces), targetMinor: targetMinor, currency: currency,
+                                  targetEpochDay: targetDate?.epochDay))
+        try? context.save()
+    }
+
+    /// Puts money into a goal; a negative amount takes it out.
+    func addToGoal(_ g: GoalRecord, amountMinor: Int64) {
+        context.insert(GoalEntryRecord(goalUid: g.uid, date: LocalDate.today(), amountMinor: amountMinor))
+        try? context.save()
+    }
+
+    func deleteGoal(_ g: GoalRecord) {
+        let id = g.uid
+        let entries = (try? context.fetch(FetchDescriptor<GoalEntryRecord>())) ?? []
+        for e in entries where e.goalUid == id { context.delete(e) }
+        context.delete(g)
+        try? context.save()
+    }
+
+    /// Moves the bill to its next due date. With `recordFrom`, the payment is also added as spending from that wallet.
+    func payBill(_ b: BillRecord, recordFrom: Wallet?) {
+        if let wallet = recordFrom {
+            addManual(date: LocalDate.today(), amountMinor: b.amountMinor, merchant: b.name, category: b.category,
+                      currency: b.currency, wallet: wallet, purpose: b.isBusiness ? .business : .personal)
+        }
+        b.nextDueEpochDay = b.plan.due(after: b.nextDue).epochDay
+        try? context.save()
+    }
+
+    func deleteBill(_ b: BillRecord) {
+        context.delete(b)
+        try? context.save()
+    }
+
+    // MARK: Business
+
+    func setIncomeType(_ type: IncomeType, settings: AppSettings) {
+        settings.incomeType = type
+        if type == .business { Business.categories.forEach(addCategory) }
+    }
+
+    /// `amountMinor` is positive; income is stored as a negative amount.
+    func addIncome(date: LocalDate, amountMinor: Int64, from: String, currency: String, wallet: Wallet, purpose: Purpose) {
+        let category = purpose == .business ? Business.sales : Categorizer.income
+        let name = from.trimmingCharacters(in: .whitespaces)
+        addManual(date: date, amountMinor: -amountMinor, merchant: name.isEmpty ? category : name, category: category,
+                  currency: currency, wallet: wallet, purpose: purpose)
+    }
+
+    /// Money the owner takes out of the business for the household.
+    func takeHome(amountMinor: Int64, currency: String, wallet: Wallet) {
+        addManual(date: LocalDate.today(), amountMinor: amountMinor, merchant: Business.drawingMerchant,
+                  category: Business.drawingCategory, currency: currency, wallet: wallet, purpose: .business, kind: .drawing)
+    }
+
+    /// Saves the business cash counted today. A difference is corrected with a cash transaction that is neither
+    /// income nor a cost, so the next day starts from the real amount. Counting again replaces it.
+    func closeDay(currency: String, countedMinor: Int64) {
+        let today = LocalDate.today()
+        let closes = (try? context.fetch(FetchDescriptor<DayCloseRecord>())) ?? []
+        for c in closes where c.epochDay == today.epochDay {
+            deleteLinked(c.linkId)
+            context.delete(c)
+        }
+        try? context.save()
+        let items = ((try? context.fetch(FetchDescriptor<TxRecord>())) ?? []).map(\.spendItem)
+        let expected = CashWallet.balance(items, currency: currency, purpose: .business)
+        var link: String?
+        if countedMinor != expected {
+            link = UUID().uuidString
+            let t = addCash(date: today, amountMinor: countedMinor - expected, currency: currency, note: Business.countMerchant, purpose: .business)
+            t.linkId = link
+        }
+        context.insert(DayCloseRecord(epochDay: today.epochDay, currency: currency, expectedMinor: expected, countedMinor: countedMinor, linkId: link))
+        try? context.save()
+    }
+
+    // MARK: Credit book
+
+    func creditPeople() -> [CreditPersonRecord] { (try? context.fetch(FetchDescriptor<CreditPersonRecord>())) ?? [] }
+
+    func creditEntries() -> [CreditEntryRecord] { (try? context.fetch(FetchDescriptor<CreditEntryRecord>())) ?? [] }
+
+    func addCreditPerson(name: String, currency: String) -> CreditPersonRecord {
+        let p = CreditPersonRecord(name: name.trimmingCharacters(in: .whitespaces), currency: currency)
+        context.insert(p)
+        return p
+    }
+
+    /// Adds an entry and what it did to the user's money.
+    func addCredit(_ person: CreditPersonRecord, action: CreditAction, date: LocalDate, amountMinor: Int64, loan: Bool,
+                   wallet: Wallet?, note: String, purpose: Purpose) {
+        var link: String?
+        if let effect = CreditMoney.effect(action, amountMinor, loan: loan, wallet: wallet) {
+            let t: TxRecord
+            if effect.kind == .cashIn {
+                t = addCash(date: date, amountMinor: effect.amountMinor, currency: person.currency, note: person.name, purpose: purpose)
+            } else {
+                let income = effect.amountMinor < 0
+                let category: String
+                if purpose == .business {
+                    category = income ? Business.sales : Business.stock
+                } else {
+                    category = income ? Categorizer.income : Categorizer.other
+                }
+                t = addManual(date: date, amountMinor: effect.amountMinor, merchant: person.name, category: category,
+                              currency: person.currency, wallet: wallet ?? .cash, note: note, purpose: purpose)
+            }
+            link = UUID().uuidString
+            t.linkId = link
+        }
+        let n = note.trimmingCharacters(in: .whitespaces)
+        context.insert(CreditEntryRecord(personUid: person.uid, date: date, amountMinor: action.signed(amountMinor), loan: loan,
+                                         note: n.isEmpty ? nil : n, linkId: link))
+        try? context.save()
+    }
+
+    func deleteCreditEntry(_ e: CreditEntryRecord) {
+        deleteLinked(e.linkId)
+        context.delete(e)
+        try? context.save()
+    }
+
+    /// Removes the person from the book. Payments already recorded stay, because that money did move.
+    func deleteCreditPerson(_ p: CreditPersonRecord) {
+        let id = p.uid
+        for e in creditEntries() where e.personUid == id { context.delete(e) }
+        context.delete(p)
+        try? context.save()
+    }
+
+    private func deleteLinked(_ linkId: String?) {
+        guard let linkId else { return }
+        let rows = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.linkId == linkId }))) ?? []
+        for t in rows { context.delete(t) }
     }
 
     // MARK: Email accounts
@@ -168,26 +324,53 @@ struct Store {
             applyAtmSetting(settings.treatAtmAsCash)
             settings.dataVersion = 2
         }
+        if settings.dataVersion < 3 {
+            // Version 3: the app is for every country, so "Remittance to Sri Lanka" becomes "Remittance".
+            renameCategory(from: Categorizer.legacyRemittance, to: Categorizer.remittance)
+            settings.dataVersion = 3
+        }
+    }
+
+    private func renameCategory(from old: String, to new: String) {
+        let rows = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.category == old }))) ?? []
+        for t in rows { t.category = new }
+        let rules = (try? context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.category == old }))) ?? []
+        for r in rules { r.category = new }
+        // Category names are unique: if the new name already exists, the old row goes instead.
+        let budgets = (try? context.fetch(FetchDescriptor<BudgetRecord>())) ?? []
+        if let b = budgets.first(where: { $0.category == old }) {
+            if budgets.contains(where: { $0.category == new }) { context.delete(b) } else { b.category = new }
+        }
+        let categories = (try? context.fetch(FetchDescriptor<CategoryRecord>())) ?? []
+        if let c = categories.first(where: { $0.name == old }) {
+            if categories.contains(where: { $0.name == new }) { context.delete(c) } else { c.name = new }
+        }
+        try? context.save()
     }
 
     /// Saves edits. If `applyToMerchant`, all past and future transactions from this merchant get the same category.
     func update(_ t: TxRecord, merchant: String, amountMinor: Int64, category: String, kind: TxKind, wallet: Wallet,
-                applyToMerchant: Bool) {
+                purpose: Purpose, applyToMerchant: Bool) {
         t.merchant = merchant.trimmingCharacters(in: .whitespaces)
         t.amountMinor = amountMinor
         t.category = category
         t.kind = kind.rawValue
         t.wallet = wallet.rawValue
+        t.purpose = purpose.rawValue
         if applyToMerchant {
             let key = MerchantNormalizer.key(t.merchant)
             if let existing = try? context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.merchantKey == key })).first {
                 existing.category = category
+                existing.purpose = purpose.rawValue
             } else {
-                context.insert(MerchantRule(merchantKey: key, category: category))
+                context.insert(MerchantRule(merchantKey: key, category: category, purpose: purpose.rawValue))
             }
             let name = t.merchant
             let same = (try? context.fetch(FetchDescriptor<TxRecord>(predicate: #Predicate { $0.merchant == name }))) ?? []
-            for s in same { s.category = category }
+            for s in same {
+                s.category = category
+                if s.txKind == .spend { s.purpose = purpose.rawValue }
+            }
         }
         try? context.save()
     }
@@ -221,6 +404,14 @@ struct Store {
         var h: UInt32 = 0
         for b in name.utf8 { h = h &* 31 &+ UInt32(b) }
         context.insert(CategoryRecord(name: name, colorHex: Store.palette[Int(h % UInt32(Store.palette.count))], sortOrder: 100))
+    }
+
+    private func merchantPurposes() -> [String: Purpose] {
+        var out: [String: Purpose] = [:]
+        for r in (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? [] {
+            if let p = Purpose.parse(r.purpose) { out[r.merchantKey] = p }
+        }
+        return out
     }
 
     private func merchantRules() -> [String: String] {

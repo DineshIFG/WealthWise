@@ -18,6 +18,23 @@ final class AppSettings: ObservableObject {
     /// Notify when a category reaches 80% and 100% of its monthly budget.
     @Published var budgetAlerts: Bool { didSet { defaults.set(budgetAlerts, forKey: "budgetAlerts") } }
 
+    /// False on a new install until the user has chosen a currency on the setup screen.
+    @Published var setupDone: Bool { didSet { defaults.set(setupDone, forKey: "setupDone") } }
+    /// What the user expects to earn each month, in the app currency. 0 when not set.
+    @Published var plannedIncome: Int64 { didSet { defaults.set(plannedIncome, forKey: "plannedIncome") } }
+    @Published var incomeType: IncomeType { didSet { defaults.set(incomeType.rawValue, forKey: "incomeType") } }
+    @Published var billReminders: Bool { didSet { defaults.set(billReminders, forKey: "billReminders") } }
+    @Published var checkInReminder: Bool { didSet { defaults.set(checkInReminder, forKey: "checkInReminder") } }
+    @Published var weeklyRecap: Bool { didSet { defaults.set(weeklyRecap, forKey: "weeklyRecap") } }
+    @Published private(set) var streak: CheckInStreak
+
+    func checkIn(_ today: LocalDate) {
+        streak = streak.checkIn(today)
+        defaults.set(streak.lastDay?.epochDay, forKey: "checkInDay")
+        defaults.set(streak.count, forKey: "checkInCount")
+        defaults.set(streak.best, forKey: "checkInBest")
+    }
+
     /// Keys of budget alerts already shown (see BudgetAlerts.key), current month only.
     var sentBudgetAlerts: Set<String> {
         get { Set(defaults.stringArray(forKey: "sentBudgetAlerts") ?? []) }
@@ -31,7 +48,22 @@ final class AppSettings: ObservableObject {
     }
 
     private init() {
-        currency = defaults.string(forKey: "currency") ?? "AED"
+        // Installs from before the setup screen used AED without saving it: keep that for them.
+        let saved = defaults.string(forKey: "currency")
+        let usedBefore = saved != nil || defaults.integer(forKey: "dataVersion") > 0 || defaults.object(forKey: "lastGmailSync") != nil
+            || defaults.string(forKey: "googleClientId") != nil
+        let done = defaults.object(forKey: "setupDone") as? Bool ?? usedBefore
+        defaults.set(done, forKey: "setupDone")
+        if done && saved == nil { defaults.set("AED", forKey: "currency") }
+        setupDone = done
+        currency = saved ?? (done ? "AED" : Currencies.forCountry(Locale.current.region?.identifier) ?? "USD")
+        plannedIncome = (defaults.object(forKey: "plannedIncome") as? NSNumber)?.int64Value ?? 0
+        incomeType = IncomeType(rawValue: defaults.string(forKey: "incomeType") ?? "") ?? .monthly
+        billReminders = defaults.object(forKey: "billReminders") as? Bool ?? true
+        checkInReminder = defaults.object(forKey: "checkInReminder") as? Bool ?? true
+        weeklyRecap = defaults.object(forKey: "weeklyRecap") as? Bool ?? true
+        streak = CheckInStreak(lastDay: (defaults.object(forKey: "checkInDay") as? Int).map { LocalDate(epochDay: $0) },
+                               count: defaults.integer(forKey: "checkInCount"), best: defaults.integer(forKey: "checkInBest"))
         treatAtmAsCash = defaults.object(forKey: "treatAtmAsCash") as? Bool ?? true
         budgetAlerts = defaults.object(forKey: "budgetAlerts") as? Bool ?? true
         lastGmailSync = defaults.object(forKey: "lastGmailSync") as? Date

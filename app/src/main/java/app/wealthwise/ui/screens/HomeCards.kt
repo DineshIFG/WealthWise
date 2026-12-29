@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.wealthwise.core.AmountParser
+import app.wealthwise.core.IncomeType
 import app.wealthwise.core.TxKind
 import app.wealthwise.notify.rememberNotificationAccess
 import app.wealthwise.ui.AppViewModel
@@ -40,15 +41,22 @@ fun LeftToSpendCard(vm: AppViewModel) {
     val left by vm.leftToSpend.collectAsStateWithLifecycle()
     val income by vm.plannedIncome.collectAsStateWithLifecycle()
     val cur by vm.currency.collectAsStateWithLifecycle()
+    val type by vm.incomeType.collectAsStateWithLifecycle()
+    val average by vm.averageDay.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
+    var addingIncome by remember { mutableStateOf(false) }
 
     Card(cardModifier) {
         Column(Modifier.padding(16.dp)) {
             val l = left
             if (l == null) {
                 Text("Left to spend", style = MaterialTheme.typography.labelLarge)
-                Text("Add your monthly income to see how much you can spend each day after bills and savings.", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { editing = true }) { Text("Set monthly income") }
+                if (type == IncomeType.MONTHLY) {
+                    Text("Add your monthly income to see how much you can spend each day after bills and savings.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { editing = true }) { Text("Set monthly income") }
+                } else {
+                    Text("Add what you earn with + Income to see how much you can spend each day after bills and savings.", style = MaterialTheme.typography.bodySmall)
+                }
             } else {
                 if (l.leftMinor >= 0) {
                     Text("You can spend today", style = MaterialTheme.typography.labelLarge)
@@ -68,10 +76,18 @@ fun LeftToSpendCard(vm: AppViewModel) {
                     if (l.goalsMinor > 0) add("savings ${money(l.goalsMinor, cur)}")
                 }
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { editing = true }) { Text(if (income > 0) "Change income" else "Set monthly income") }
+                if (type == IncomeType.MONTHLY) Row {
+                    TextButton(onClick = { editing = true }) { Text(if (income > 0) "Change income" else "Set monthly income") }
+                    TextButton(onClick = { addingIncome = true }) { Text("+ Income") }
+                } else Text(
+                    average?.let { "Income so far this month, plus your average day (${money(it.perDayMinor, cur)}) for the days to come." }
+                        ?: "Based on this month's income so far. After a week it uses your average day.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
+    if (addingIncome) AddIncomeDialog(vm) { addingIncome = false }
     if (editing) IncomeDialog(income, cur, onDismiss = { editing = false }) { vm.setPlannedIncome(it); editing = false }
 }
 
